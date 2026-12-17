@@ -1,0 +1,16 @@
+{
+  "name": "숨 (soom) — 조용한 동행",
+  "short_name": "숨 soom",
+  "description": "좋은 뷰를 바라보며 조용히 숨 고르는 가상 옥상 휴식 공간",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1b1d2e",
+  "theme_color": "#1b1d2e",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

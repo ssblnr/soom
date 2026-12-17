@@ -1,0 +1,1081 @@
+import * as THREE from 'three';
+import {
+  PALETTE,
+  PUFFS_PER_CIG,
+  PRICE_PER_CIG,
+  HEALTH_MILESTONES,
+  appState,
+  isFeatureUnlocked,
+  getUnlockRequirement,
+  saveState,
+  resetStats,
+} from './state.js';
+import { createRooftopWorld, getMoodLabel } from './scene.js';
+import { createBlockyAvatar, createFirstPersonRig } from './avatar.js';
+import { createSmokeSystem } from './smoke.js';
+import { createCompanionsManager } from './companions.js';
+import { createAudioEngine } from './audio.js';
+
+// --- Renderer & Scene Setup ---
+const canvas = document.getElementById('scene-canvas');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.08, 160);
+scene.add(camera);
+
+// --- Core Systems ---
+const world = createRooftopWorld(scene, appState.mood);
+const smokeSystem = createSmokeSystem(scene);
+const audio = createAudioEngine(appState.audio);
+
+// Player Avatar (center slot along the railing)
+const playerAvatar = createBlockyAvatar(appState.avatar);
+playerAvatar.root.position.set(0, 0.03, -1.12);
+scene.add(playerAvatar.root);
+
+// 1st-person cute blocky hand rig attached to camera
+const firstPersonRig = createFirstPersonRig();
+firstPersonRig.setAppearance(appState.avatar);
+firstPersonRig.group.visible = appState.cameraMode === 'first';
+camera.add(firstPersonRig.group);
+
+// --- 2D Floating Speech Bubbles Manager ---
+const bubblesLayer = document.getElementById('bubbles-layer');
+const activeBubbles = new Map();
+
+function showSpeechBubble(ownerId, text, durationMs = 4000) {
+  const clean = text.trim().slice(0, 18);
+  if (!clean) return;
+
+  const existing = activeBubbles.get(ownerId);
+  if (existing) {
+    existing.el.remove();
+    activeBubbles.delete(ownerId);
+  }
+
+  const el = document.createElement('div');
+  el.className = 'speech-bubble';
+  el.textContent = clean;
+  bubblesLayer.appendChild(el);
+
+  activeBubbles.set(ownerId, {
+    el,
+    expiresAt: performance.now() + durationMs,
+    fading: false,
+  });
+}
+
+const companions = createCompanionsManager(scene, smokeSystem, showSpeechBubble);
+
+// --- Toast Notification ---
+const toastEl = document.getElementById('toast');
+let toastTimeout = null;
+function showToast(message, durationMs = 2800) {
+  toastEl.textContent = message;
+  toastEl.classList.remove('hidden');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => {
+    toastEl.classList.add('hidden');
+  }, durationMs);
+}
+
+// --- Raycaster for Click-to-Greet Quiet Companions ---
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+
+function hitTestCompanion(clientX, clientY) {
+  pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+  pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(companions.interactiveRoots, true);
+  if (hits.length > 0) {
+    return hits[0].object.userData.companionId || null;
+  }
+  return null;
+}
+
+// --- Camera Control (Smooth 3rd-Person ↔ 1st-Person + Drag Look) ---
+const camState = {
+  blend: appState.cameraMode === 'first' ? 1 : 0,
+  yawOffset: 0,
+  pitchOffset: 0,
+  targetYaw: 0,
+  targetPitch: 0,
+  dragging: false,
+  downX: 0,
+  downY: 0,
+  lastX: 0,
+  lastY: 0,
+};
+
+canvas.addEventListener('pointerdown', (e) => {
+  unlockAudioOnce();
+  camState.dragging = true;
+  camState.downX = e.clientX;
+  camState.downY = e.clientY;
+  camState.lastX = e.clientX;
+  camState.lastY = e.clientY;
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (camState.dragging) {
+    const dx = e.clientX - camState.lastX;
+    const dy = e.clientY - camState.lastY;
+    camState.lastX = e.clientX;
+    camState.lastY = e.clientY;
+
+    camState.targetYaw = THREE.MathUtils.clamp(camState.targetYaw - dx * 0.0032, -0.2, 0.2);
+    camState.targetPitch = THREE.MathUtils.clamp(camState.targetPitch - dy * 0.0022, -0.08, 0.12);
+    return;
+  }
+
+  // Hover cursor feedback over companions
+  if (e.target === canvas) {
+    const hovered = hitTestCompanion(e.clientX, e.clientY);
+    canvas.style.cursor = hovered ? 'pointer' : 'grab';
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!camState.dragging) return;
+  camState.dragging = false;
+
+  const moveDist = Math.hypot(e.clientX - camState.downX, e.clientY - camState.downY);
+  if (moveDist < 6 && e.target === canvas) {
+    const companionId = hitTestCompanion(e.clientX, e.clientY);
+    if (companionId && companions.greetCompanion(companionId)) {
+      playerAvatar.triggerNod();
+      audio.playGreetPop();
+    }
+  }
+});
+
+canvas.addEventListener('dblclick', () => {
+  camState.targetYaw = 0;
+  camState.targetPitch = 0;
+});
+
+// --- Breathing & Puff State Machine ---
+const RING_CIRCUMFERENCE = 2 * Math.PI * 52;
+const INHALE_MAX_SEC = 3.0;
+const EXHALE_SEC = 2.6;
+
+const breath = {
+  phase: 'idle',
+  inhaleTime: 0,
+  exhaleTime: 0,
+  lastCharge: 0,
+};
+
+const btnPuff = document.getElementById('btn-puff');
+const ringProgress = document.getElementById('ring-progress');
+const puffIconEl = document.getElementById('puff-icon');
+const puffLabelEl = document.getElementById('puff-label');
+const breathHintEl = document.getElementById('breath-hint');
+const cigPipsEl = document.getElementById('cig-pips');
+const audioPromptEl = document.getElementById('audio-prompt');
+
+function unlockAudioOnce() {
+  if (!audio.isUnlocked()) {
+    audio.unlock();
+    audio.setMood(appState.mood);
+    audioPromptEl.style.opacity = '0';
+    setTimeout(() => audioPromptEl.classList.add('hidden'), 450);
+  }
+}
+
+function setRingRatio(ratio) {
+  const clamped = THREE.MathUtils.clamp(ratio, 0, 1);
+  ringProgress.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - clamped));
+}
+
+function updateCigLengthVisuals() {
+  const remainingRatio = 1 - (appState.stats.currentCigPuffs / PUFFS_PER_CIG) * 0.72;
+  playerAvatar.setCigRemaining(remainingRatio);
+  firstPersonRig.setCigRemaining(remainingRatio);
+}
+
+function renderCigPips() {
+  const isCig = appState.avatar.item === 'cigarette';
+  cigPipsEl.innerHTML = '';
+  if (!isCig) return;
+
+  for (let i = 0; i < PUFFS_PER_CIG; i++) {
+    const pip = document.createElement('span');
+    pip.className = 'cig-pip';
+    if (i < appState.stats.currentCigPuffs) {
+      pip.classList.add('used');
+    } else if (i === appState.stats.currentCigPuffs && breath.phase === 'inhale') {
+      pip.classList.add('active');
+    }
+    cigPipsEl.appendChild(pip);
+  }
+}
+
+function startPuff() {
+  unlockAudioOnce();
+  if (breath.phase === 'inhale') return;
+
+  const isCoffee = appState.avatar.item === 'coffee';
+  breath.phase = 'inhale';
+  breath.inhaleTime = 0;
+  breath.exhaleTime = 0;
+
+  btnPuff.classList.add('inhaling');
+  btnPuff.classList.remove('exhaling');
+  puffLabelEl.textContent = isCoffee ? '마시는 중' : '들이마시기';
+  breathHintEl.textContent = isCoffee
+    ? '따뜻한 커피 한 모금...'
+    : '숨을 깊게 들이마셨다가 떼어보세요';
+
+  audio.startInhale(isCoffee);
+  renderCigPips();
+}
+
+function releasePuff() {
+  if (breath.phase !== 'inhale') return;
+  audio.stopInhale();
+
+  const isCoffee = appState.avatar.item === 'coffee';
+  const charge = THREE.MathUtils.clamp(breath.inhaleTime / INHALE_MAX_SEC, 0.25, 1.0);
+  breath.lastCharge = charge;
+  breath.phase = 'exhale';
+  breath.exhaleTime = 0;
+
+  btnPuff.classList.remove('inhaling');
+  btnPuff.classList.add('exhaling');
+  puffLabelEl.textContent = isCoffee ? '후—' : '내쉬기';
+  breathHintEl.textContent = isCoffee
+    ? '마음이 조금 따뜻해졌어요 ☕'
+    : '천천히 숨을 내쉬며 풍경을 바라보세요';
+
+  if (!isCoffee) {
+    audio.playExhale(charge);
+    playerAvatar.triggerExhaleTilt();
+
+    const origin = new THREE.Vector3();
+    const forward = new THREE.Vector3(0, 0.28, -1);
+
+    if (appState.cameraMode === 'first') {
+      camera.getWorldPosition(origin);
+      camera.getWorldDirection(forward);
+      origin.addScaledVector(forward, 0.55);
+      origin.y -= 0.1;
+    } else {
+      playerAvatar.getMouthWorldPos(origin);
+    }
+
+    smokeSystem.emitExhaleCloud(origin, forward, charge);
+
+    appState.stats.totalPuffs += 1;
+    appState.stats.currentCigPuffs += 1;
+
+    if (appState.stats.currentCigPuffs >= PUFFS_PER_CIG) {
+      appState.stats.resistedCigarettes += 1;
+      appState.stats.currentCigPuffs = 0;
+      audio.playFinishChime();
+      smokeSystem.emitAshSparks(world.ashtrayTopWorldPos, 10);
+
+      const n = appState.stats.resistedCigarettes;
+      const saved = n * PRICE_PER_CIG;
+      if (n === 1) {
+        showToast('🎉 1개비 참음! 새 뷰 [🌊 새벽 바다] & [🎧 헤드폰]이 해금되었어요!', 4500);
+      } else if (n === 2) {
+        showToast('🎉 2개비 참음! 새 뷰 [❄️ 겨울 눈] & [🕶 선글라스]가 해금되었어요!', 4500);
+      } else if (n === 3) {
+        showToast('🎉 3개비 참음! 스페셜 [🐱 고양이 귀]가 해금되었어요!', 4500);
+      } else {
+        showToast(
+          `한 개비를 대리만족으로 넘겼어요 🌿 (누적 ${n}개비 · ₩${saved.toLocaleString()})`,
+          3800
+        );
+      }
+    }
+
+    saveState();
+    updateCigLengthVisuals();
+    renderStatsUI();
+    renderUnlockStates();
+    renderCigPips();
+  } else {
+    audio.playExhale(0.45);
+    const mugPos = new THREE.Vector3();
+    if (appState.cameraMode === 'first') {
+      firstPersonRig.getMugTopWorldPos(mugPos);
+    } else {
+      playerAvatar.getMugTopWorldPos(mugPos);
+    }
+    smokeSystem.emitSteam(mugPos);
+    smokeSystem.emitSteam(mugPos);
+  }
+}
+
+function finishExhale() {
+  const isCoffee = appState.avatar.item === 'coffee';
+  breath.phase = 'idle';
+  breath.inhaleTime = 0;
+  breath.exhaleTime = 0;
+  btnPuff.classList.remove('inhaling', 'exhaling');
+  puffLabelEl.textContent = isCoffee ? '한 모금' : '꾹 누르기';
+  breathHintEl.textContent = 'Space 꾹 누르기 · 옆 캐릭터 클릭해서 인사하기';
+  setRingRatio(0);
+}
+
+btnPuff.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  btnPuff.setPointerCapture(e.pointerId);
+  startPuff();
+});
+btnPuff.addEventListener('pointerup', () => releasePuff());
+btnPuff.addEventListener('pointercancel', () => releasePuff());
+
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+  if (e.code === 'Space' && !e.repeat) {
+    e.preventDefault();
+    startPuff();
+  } else if (e.key.toLowerCase() === 'v' && !e.repeat) {
+    toggleCameraMode();
+  } else if (e.key === 'Escape') {
+    quitModalBackdrop.classList.add('hidden');
+    drawerEl.classList.add('hidden');
+    bubblePopover.classList.add('hidden');
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    releasePuff();
+  }
+});
+
+// --- 5-Minute Rooftop Break Timer ---
+const btnTimer = document.getElementById('btn-timer');
+const timerTextEl = document.getElementById('timer-text');
+const BREAK_SECONDS = 5 * 60;
+let timerRunning = false;
+let timerRemaining = BREAK_SECONDS;
+let timerInterval = null;
+
+function formatMMSS(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function stopBreakTimer(reset = true) {
+  timerRunning = false;
+  clearInterval(timerInterval);
+  timerInterval = null;
+  if (reset) timerRemaining = BREAK_SECONDS;
+  btnTimer.classList.remove('running');
+  timerTextEl.textContent = '5분 휴식';
+}
+
+btnTimer.addEventListener('click', () => {
+  unlockAudioOnce();
+  if (timerRunning) {
+    stopBreakTimer(true);
+    showToast('5분 휴식 타이머를 종료했어요', 1600);
+    return;
+  }
+  timerRunning = true;
+  timerRemaining = BREAK_SECONDS;
+  btnTimer.classList.add('running');
+  timerTextEl.textContent = formatMMSS(timerRemaining);
+  showToast('옥상 5분 휴식을 시작할게요 ⏱', 2000);
+
+  timerInterval = setInterval(() => {
+    timerRemaining -= 1;
+    if (timerRemaining <= 0) {
+      stopBreakTimer(true);
+      audio.playTimerBell();
+      showToast('5분 잘 쉬었어요! 숨 한 번 고르고 다시 힘내볼까요? 🌿', 4500);
+      return;
+    }
+    timerTextEl.textContent = formatMMSS(timerRemaining);
+  }, 1000);
+});
+
+// --- UI Bindings ---
+const moodLabelEl = document.getElementById('mood-label');
+const presenceTextEl = document.getElementById('presence-text');
+const statsPillEl = document.getElementById('stats-pill');
+const statsTextEl = document.getElementById('stats-text');
+const btnOpenDashboard = document.getElementById('btn-open-dashboard');
+const btnOpenDashboardDrawer = document.getElementById('btn-open-dashboard-drawer');
+const btnToggleStats = document.getElementById('btn-toggle-stats');
+const btnShowStatsCollapsed = document.getElementById('btn-show-stats-collapsed');
+const btnBgm = document.getElementById('btn-bgm');
+const btnAudio = document.getElementById('btn-audio');
+const btnCustomize = document.getElementById('btn-customize');
+const btnCloseDrawer = document.getElementById('btn-close-drawer');
+const drawerEl = document.getElementById('drawer');
+const btnCamera = document.getElementById('btn-camera');
+const cameraLabelEl = document.getElementById('camera-label');
+const btnSecondaryAction = document.getElementById('btn-secondary-action');
+const btnNewCig = document.getElementById('btn-new-cig');
+const btnBubbleMenu = document.getElementById('btn-bubble-menu');
+const bubblePopover = document.getElementById('bubble-popover');
+const bubbleCustomForm = document.getElementById('bubble-custom-form');
+const bubbleCustomInput = document.getElementById('bubble-custom-input');
+const drawerResistedEl = document.getElementById('drawer-resisted');
+const drawerSavedEl = document.getElementById('drawer-saved');
+const btnResetStats = document.getElementById('btn-reset-stats');
+const sliderAmbient = document.getElementById('slider-ambient');
+const sliderSfx = document.getElementById('slider-sfx');
+const sliderBgm = document.getElementById('slider-bgm');
+const inputCustomBg = document.getElementById('input-custom-bg');
+const btnClearCustomBg = document.getElementById('btn-clear-custom-bg');
+
+// Quit Dashboard Modal Elements
+const quitModalBackdrop = document.getElementById('quit-modal-backdrop');
+const btnCloseModal = document.getElementById('btn-close-modal');
+const inputQuitDate = document.getElementById('input-quit-date');
+const selectDailyCigs = document.getElementById('select-daily-cigs');
+const dashElapsedEl = document.getElementById('dash-elapsed');
+const dashResistedSubEl = document.getElementById('dash-resisted-sub');
+const dashTotalSavedEl = document.getElementById('dash-total-saved');
+const dashSavedSubEl = document.getElementById('dash-saved-sub');
+const milestonesListEl = document.getElementById('milestones-list');
+const unlocksListEl = document.getElementById('unlocks-list');
+const btnPreviewUnlocks = document.getElementById('btn-preview-unlocks');
+
+let customBgActive = false;
+
+presenceTextEl.textContent = `${companions.getCount()}명이 함께 보는 중`;
+
+function renderStatsUI() {
+  const count = appState.stats.resistedCigarettes;
+  const saved = count * PRICE_PER_CIG;
+  statsTextEl.textContent = `참은 개비 ${count} · ₩${saved.toLocaleString()}`;
+  drawerResistedEl.textContent = `${count}개비`;
+  drawerSavedEl.textContent = `₩${saved.toLocaleString()}`;
+
+  if (appState.stats.showStats) {
+    statsPillEl.classList.remove('hidden');
+    btnShowStatsCollapsed.classList.add('hidden');
+  } else {
+    statsPillEl.classList.add('hidden');
+    btnShowStatsCollapsed.classList.remove('hidden');
+  }
+}
+
+function renderUnlockStates() {
+  // Mood buttons lock badges
+  const moodBaseLabels = {
+    sunset: '🌇 노을',
+    night: '🌙 심야',
+    rainy: '🌧 비',
+    ocean: '🌊 바다',
+    snow: '❄️ 눈',
+  };
+  document.querySelectorAll('[data-mood]').forEach((btn) => {
+    const key = btn.dataset.mood;
+    const unlocked = isFeatureUnlocked('mood', key);
+    btn.classList.toggle('locked', !unlocked);
+    btn.textContent = unlocked ? moodBaseLabels[key] : `🔒 ${moodBaseLabels[key].slice(2).trim()}`;
+  });
+
+  // Accessory buttons lock badges
+  const accBaseLabels = {
+    none: '없음',
+    headphones: '🎧 헤드폰',
+    sunglasses: '🕶 선글라스',
+    catEars: '🐱 고양이 귀',
+  };
+  document.querySelectorAll('[data-accessory]').forEach((btn) => {
+    const key = btn.dataset.accessory;
+    const unlocked = isFeatureUnlocked('accessory', key);
+    btn.classList.toggle('locked', !unlocked);
+    btn.classList.toggle('active', appState.avatar.accessory === key);
+    btn.textContent = unlocked ? accBaseLabels[key] : `🔒 ${accBaseLabels[key].replace(/^.+?\s/, '')}`;
+  });
+}
+
+function renderQuitDashboard() {
+  const n = appState.stats.resistedCigarettes;
+  const puffSaved = n * PRICE_PER_CIG;
+  dashResistedSubEl.textContent = `옥상 대리만족 ${n}개비`;
+
+  inputQuitDate.value = appState.stats.quitStartDate || '';
+  selectDailyCigs.value = String(appState.stats.dailyCigs || 10);
+
+  let elapsedHours = 0;
+  let timeSavedMoney = 0;
+  if (appState.stats.quitStartDate) {
+    const startMs = new Date(appState.stats.quitStartDate).getTime();
+    if (!Number.isNaN(startMs)) {
+      const diffMs = Math.max(0, Date.now() - startMs);
+      elapsedHours = diffMs / (1000 * 60 * 60);
+      const days = Math.floor(elapsedHours / 24);
+      const hours = Math.floor(elapsedHours % 24);
+      const mins = Math.floor((diffMs / (1000 * 60)) % 60);
+      dashElapsedEl.textContent =
+        days > 0 ? `D+${days}일 ${hours}시간` : `${hours}시간 ${mins}분`;
+      const estCigsAvoided = Math.floor((elapsedHours / 24) * (appState.stats.dailyCigs || 10));
+      timeSavedMoney = estCigsAvoided * PRICE_PER_CIG;
+    }
+  } else {
+    dashElapsedEl.textContent = '시작일을 설정해 보세요';
+  }
+
+  const totalSaved = Math.max(puffSaved, timeSavedMoney);
+  dashTotalSavedEl.textContent = `₩${totalSaved.toLocaleString()}`;
+  dashSavedSubEl.textContent = appState.stats.quitStartDate
+    ? `하루 ${appState.stats.dailyCigs}개비 기준 추정`
+    : '옥상 참은 개비 기준 (개비당 225원)';
+
+  // Render health recovery milestones
+  milestonesListEl.innerHTML = '';
+  for (const m of HEALTH_MILESTONES) {
+    const pct = appState.stats.quitStartDate
+      ? Math.min(100, Math.round((elapsedHours / m.hours) * 100))
+      : 0;
+    const item = document.createElement('div');
+    item.className = 'milestone-item';
+    item.innerHTML = `
+      <div class="milestone-top">
+        <strong>${m.title}</strong>
+        <span>${pct >= 100 ? '✓ 달성' : `${pct}%`}</span>
+      </div>
+      <div class="milestone-desc">${m.desc}</div>
+      <div class="milestone-bar"><div class="milestone-fill" style="width:${pct}%"></div></div>
+    `;
+    milestonesListEl.appendChild(item);
+  }
+
+  // Render unlock progress
+  const tiers = [
+    { req: 1, label: '🌊 새벽 바다 뷰 + 🎧 헤드폰' },
+    { req: 2, label: '❄️ 겨울 눈 뷰 + 🕶 선글라스' },
+    { req: 3, label: '🐱 고양이 귀 액세서리' },
+  ];
+  unlocksListEl.innerHTML = '';
+  for (const t of tiers) {
+    const done = n >= t.req || appState.stats.previewAllUnlocks;
+    const row = document.createElement('div');
+    row.className = 'unlock-row';
+    row.innerHTML = `
+      <span>${t.label}</span>
+      <span class="unlock-badge ${done ? 'done' : ''}">
+        ${done ? '해금 완료' : `${n}/${t.req} 개비`}
+      </span>
+    `;
+    unlocksListEl.appendChild(row);
+  }
+
+  btnPreviewUnlocks.classList.toggle('active', appState.stats.previewAllUnlocks);
+  btnPreviewUnlocks.textContent = appState.stats.previewAllUnlocks
+    ? '✨ 체험용 전체 미리보기 ON'
+    : '✨ 체험용 전체 미리보기 OFF';
+}
+
+function openQuitDashboard() {
+  unlockAudioOnce();
+  drawerEl.classList.add('hidden');
+  renderQuitDashboard();
+  quitModalBackdrop.classList.remove('hidden');
+}
+
+btnOpenDashboard.addEventListener('click', openQuitDashboard);
+btnOpenDashboardDrawer.addEventListener('click', openQuitDashboard);
+btnCloseModal.addEventListener('click', () => quitModalBackdrop.classList.add('hidden'));
+quitModalBackdrop.addEventListener('click', (e) => {
+  if (e.target === quitModalBackdrop) quitModalBackdrop.classList.add('hidden');
+});
+
+inputQuitDate.addEventListener('change', () => {
+  appState.stats.quitStartDate = inputQuitDate.value;
+  saveState();
+  renderQuitDashboard();
+});
+
+selectDailyCigs.addEventListener('change', () => {
+  appState.stats.dailyCigs = Number(selectDailyCigs.value) || 10;
+  saveState();
+  renderQuitDashboard();
+});
+
+btnPreviewUnlocks.addEventListener('click', () => {
+  appState.stats.previewAllUnlocks = !appState.stats.previewAllUnlocks;
+  if (!isFeatureUnlocked('mood', appState.mood)) {
+    appState.mood = 'sunset';
+    world.setMood('sunset');
+    audio.setMood('sunset');
+  }
+  if (!isFeatureUnlocked('accessory', appState.avatar.accessory)) {
+    appState.avatar.accessory = 'none';
+    playerAvatar.setAppearance(appState.avatar);
+  }
+  saveState();
+  renderMoodUI();
+  renderUnlockStates();
+  renderQuitDashboard();
+  showToast(
+    appState.stats.previewAllUnlocks
+      ? '모든 뷰와 액세서리를 미리 체험해 볼 수 있어요 ✨'
+      : '기본 해금 모드로 돌아왔어요',
+    2200
+  );
+});
+
+function renderItemUI() {
+  const isCig = appState.avatar.item === 'cigarette';
+  puffIconEl.textContent = isCig ? '🚬' : '☕';
+  if (breath.phase === 'idle') {
+    puffLabelEl.textContent = isCig ? '꾹 누르기' : '한 모금';
+  }
+  btnSecondaryAction.classList.toggle('invisible', !isCig);
+  btnNewCig.classList.toggle('invisible', !isCig);
+  renderCigPips();
+
+  document.querySelectorAll('[data-item]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.item === appState.avatar.item);
+  });
+}
+
+function renderMoodUI() {
+  moodLabelEl.textContent = getMoodLabel(appState.mood, customBgActive ? '내 사진 뷰' : '');
+  document.querySelectorAll('[data-mood]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mood === appState.mood);
+  });
+}
+
+function renderCameraUI() {
+  cameraLabelEl.textContent =
+    appState.cameraMode === 'first' ? '🎥 1인칭 집중' : '👀 3인칭 동행';
+}
+
+function toggleCameraMode() {
+  unlockAudioOnce();
+  appState.cameraMode = appState.cameraMode === 'third' ? 'first' : 'third';
+  camState.targetYaw = 0;
+  camState.targetPitch = 0;
+  saveState();
+  renderCameraUI();
+}
+
+// Mood buttons
+document.querySelectorAll('[data-mood]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    unlockAudioOnce();
+    const key = btn.dataset.mood;
+    if (!isFeatureUnlocked('mood', key)) {
+      const req = getUnlockRequirement('mood', key);
+      showToast(`참은 개비 ${req}개비 달성 시 해금돼요! (🌿 리포트에서 미리보기 가능)`, 2800);
+      return;
+    }
+    appState.mood = key;
+    if (customBgActive) {
+      customBgActive = false;
+      world.clearCustomBackdrop();
+      btnClearCustomBg.classList.add('hidden');
+    }
+    world.setMood(appState.mood);
+    audio.setMood(appState.mood);
+    saveState();
+    renderMoodUI();
+  });
+});
+
+// Custom Photo Upload Backdrop
+inputCustomBg.addEventListener('change', () => {
+  const file = inputCustomBg.files && inputCustomBg.files[0];
+  if (!file) return;
+  unlockAudioOnce();
+  world.setCustomBackdropFile(file);
+  customBgActive = true;
+  btnClearCustomBg.classList.remove('hidden');
+  renderMoodUI();
+  showToast('나만의 배경 뷰를 적용했어요 🖼', 2200);
+  inputCustomBg.value = '';
+});
+
+btnClearCustomBg.addEventListener('click', () => {
+  customBgActive = false;
+  world.clearCustomBackdrop();
+  btnClearCustomBg.classList.add('hidden');
+  renderMoodUI();
+  showToast('기본 야경 뷰로 돌아왔어요', 1800);
+});
+
+btnCamera.addEventListener('click', toggleCameraMode);
+
+// Secondary Actions: Ash Tap & Fresh Cigarette with 3D Flame!
+btnSecondaryAction.addEventListener('click', () => {
+  unlockAudioOnce();
+  audio.playAshTap();
+  const pos = new THREE.Vector3();
+  if (appState.cameraMode === 'first') {
+    firstPersonRig.getEmberWorldPos(pos);
+  } else {
+    playerAvatar.getEmberWorldPos(pos);
+  }
+  smokeSystem.emitAshSparks(pos, 6);
+  showToast('재 털기 ✨', 1400);
+});
+
+btnNewCig.addEventListener('click', () => {
+  unlockAudioOnce();
+  audio.playLighter();
+  playerAvatar.triggerLighterFlame();
+  firstPersonRig.triggerLighterFlame();
+  appState.stats.currentCigPuffs = 0;
+  saveState();
+  updateCigLengthVisuals();
+  renderCigPips();
+
+  const pos = new THREE.Vector3();
+  if (appState.cameraMode === 'first') {
+    firstPersonRig.getEmberWorldPos(pos);
+  } else {
+    playerAvatar.getEmberWorldPos(pos);
+  }
+  smokeSystem.emitAshSparks(pos, 6);
+  smokeSystem.emitIdleWisp(pos);
+  showToast('찰칵 — 새 개비에 불을 붙였어요 🔥', 1900);
+});
+
+// Speech Bubble Popover
+btnBubbleMenu.addEventListener('click', () => {
+  unlockAudioOnce();
+  bubblePopover.classList.toggle('hidden');
+});
+
+document.querySelectorAll('.bubble-chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    showSpeechBubble('player', chip.dataset.msg, 4500);
+    playerAvatar.triggerNod();
+    bubblePopover.classList.add('hidden');
+  });
+});
+
+bubbleCustomForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const msg = bubbleCustomInput.value.trim();
+  if (!msg) return;
+  showSpeechBubble('player', msg, 4500);
+  playerAvatar.triggerNod();
+  bubbleCustomInput.value = '';
+  bubblePopover.classList.add('hidden');
+});
+
+// Stats Show / Hide / Reset
+btnToggleStats.addEventListener('click', () => {
+  appState.stats.showStats = false;
+  saveState();
+  renderStatsUI();
+});
+btnShowStatsCollapsed.addEventListener('click', () => {
+  appState.stats.showStats = true;
+  saveState();
+  renderStatsUI();
+});
+btnResetStats.addEventListener('click', () => {
+  resetStats();
+  world.setMood(appState.mood);
+  audio.setMood(appState.mood);
+  playerAvatar.setAppearance(appState.avatar);
+  updateCigLengthVisuals();
+  renderMoodUI();
+  renderStatsUI();
+  renderUnlockStates();
+  renderCigPips();
+  showToast('금연 기록을 초기화했어요', 1800);
+});
+
+// Audio & Lo-fi BGM Controls
+function renderAudioUI() {
+  btnAudio.textContent = appState.audio.muted ? '🔇' : '🔊';
+  btnBgm.classList.toggle('active', appState.audio.bgmEnabled);
+  sliderAmbient.value = String(appState.audio.ambientVolume);
+  sliderSfx.value = String(appState.audio.sfxVolume);
+  sliderBgm.value = String(appState.audio.bgmVolume);
+}
+
+btnBgm.addEventListener('click', () => {
+  unlockAudioOnce();
+  appState.audio.bgmEnabled = !appState.audio.bgmEnabled;
+  audio.setBgmEnabled(appState.audio.bgmEnabled);
+  saveState();
+  renderAudioUI();
+  showToast(appState.audio.bgmEnabled ? '🎵 잔잔한 Lo-fi BGM을 켰어요' : 'Lo-fi BGM을 껐어요', 1800);
+});
+
+btnAudio.addEventListener('click', () => {
+  unlockAudioOnce();
+  appState.audio.muted = !appState.audio.muted;
+  audio.setMuted(appState.audio.muted);
+  saveState();
+  renderAudioUI();
+});
+
+sliderAmbient.addEventListener('input', () => {
+  unlockAudioOnce();
+  appState.audio.ambientVolume = parseFloat(sliderAmbient.value);
+  audio.setAmbientVolume(appState.audio.ambientVolume);
+  saveState();
+});
+
+sliderSfx.addEventListener('input', () => {
+  unlockAudioOnce();
+  appState.audio.sfxVolume = parseFloat(sliderSfx.value);
+  audio.setSfxVolume(appState.audio.sfxVolume);
+  saveState();
+});
+
+sliderBgm.addEventListener('input', () => {
+  unlockAudioOnce();
+  appState.audio.bgmVolume = parseFloat(sliderBgm.value);
+  audio.setBgmVolume(appState.audio.bgmVolume);
+  saveState();
+});
+
+// Customize Drawer
+btnCustomize.addEventListener('click', () => {
+  unlockAudioOnce();
+  drawerEl.classList.toggle('hidden');
+});
+btnCloseDrawer.addEventListener('click', () => drawerEl.classList.add('hidden'));
+
+document.querySelectorAll('[data-item]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    unlockAudioOnce();
+    appState.avatar.item = btn.dataset.item;
+    playerAvatar.setAppearance(appState.avatar);
+    firstPersonRig.setAppearance(appState.avatar);
+    if (appState.avatar.item === 'cigarette') {
+      audio.playLighter();
+      playerAvatar.triggerLighterFlame();
+      firstPersonRig.triggerLighterFlame();
+    }
+    saveState();
+    renderItemUI();
+  });
+});
+
+document.querySelectorAll('[data-hat]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    appState.avatar.hatType = btn.dataset.hat;
+    playerAvatar.setAppearance(appState.avatar);
+    saveState();
+    document.querySelectorAll('[data-hat]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.hat === appState.avatar.hatType);
+    });
+  });
+});
+
+document.querySelectorAll('[data-accessory]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.accessory;
+    if (!isFeatureUnlocked('accessory', key)) {
+      const req = getUnlockRequirement('accessory', key);
+      showToast(`참은 개비 ${req}개비 달성 시 해금돼요! (🌿 리포트에서 미리보기 가능)`, 2800);
+      return;
+    }
+    appState.avatar.accessory = key;
+    playerAvatar.setAppearance(appState.avatar);
+    saveState();
+    renderUnlockStates();
+  });
+});
+
+function buildSwatches(containerId, stateKey) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  for (const sw of PALETTE) {
+    const el = document.createElement('button');
+    el.className = 'swatch';
+    el.style.background = sw.hex;
+    el.title = sw.label;
+    el.setAttribute('aria-label', sw.label);
+    if (appState.avatar[stateKey].toLowerCase() === sw.hex.toLowerCase()) {
+      el.classList.add('active');
+    }
+    el.addEventListener('click', () => {
+      appState.avatar[stateKey] = sw.hex;
+      playerAvatar.setAppearance(appState.avatar);
+      firstPersonRig.setAppearance(appState.avatar);
+      saveState();
+      container.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+      el.classList.add('active');
+    });
+    container.appendChild(el);
+  }
+}
+
+buildSwatches('hoodie-swatches', 'hoodieColor');
+buildSwatches('hat-swatches', 'hatColor');
+
+document.querySelectorAll('[data-hat]').forEach((b) => {
+  b.classList.toggle('active', b.dataset.hat === appState.avatar.hatType);
+});
+
+updateCigLengthVisuals();
+renderMoodUI();
+renderCameraUI();
+renderItemUI();
+renderStatsUI();
+renderUnlockStates();
+renderAudioUI();
+
+// --- Resize Handler ---
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// --- Main Animation Loop ---
+const clock = new THREE.Clock();
+let playerWispTimer = 0.35;
+const tmpPos = new THREE.Vector3();
+const tmpAnchor = new THREE.Vector3();
+const thirdPos = new THREE.Vector3();
+const firstPos = new THREE.Vector3();
+const thirdLook = new THREE.Vector3();
+const firstLook = new THREE.Vector3();
+const finalLook = new THREE.Vector3();
+
+function updateSpeechBubbles(nowMs) {
+  for (const [ownerId, b] of activeBubbles.entries()) {
+    if (nowMs >= b.expiresAt) {
+      b.el.remove();
+      activeBubbles.delete(ownerId);
+      continue;
+    }
+    if (!b.fading && b.expiresAt - nowMs < 450) {
+      b.fading = true;
+      b.el.classList.add('fading');
+    }
+
+    let anchorOk = false;
+    if (ownerId === 'player') {
+      if (appState.cameraMode === 'first') {
+        b.el.style.left = '50%';
+        b.el.style.top = '22%';
+        b.el.style.display = 'block';
+        continue;
+      }
+      playerAvatar.getHeadTopWorldPos(tmpAnchor);
+      anchorOk = true;
+    } else {
+      anchorOk = Boolean(companions.getBubbleAnchor(ownerId, tmpAnchor));
+    }
+
+    if (!anchorOk) continue;
+
+    tmpAnchor.project(camera);
+    if (tmpAnchor.z > 1) {
+      b.el.style.display = 'none';
+      continue;
+    }
+    const sx = (tmpAnchor.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-tmpAnchor.y * 0.5 + 0.5) * window.innerHeight;
+    b.el.style.display = 'block';
+    b.el.style.left = `${sx}px`;
+    b.el.style.top = `${sy}px`;
+  }
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getElapsedTime();
+
+  // 1. Breathing ring
+  if (breath.phase === 'inhale') {
+    breath.inhaleTime = Math.min(INHALE_MAX_SEC, breath.inhaleTime + dt);
+    setRingRatio(breath.inhaleTime / INHALE_MAX_SEC);
+  } else if (breath.phase === 'exhale') {
+    breath.exhaleTime += dt;
+    const remain = 1 - breath.exhaleTime / EXHALE_SEC;
+    setRingRatio(remain * breath.lastCharge);
+    if (breath.exhaleTime >= EXHALE_SEC) {
+      finishExhale();
+    }
+  }
+
+  // 2. Smooth camera position & look
+  const targetBlend = appState.cameraMode === 'first' ? 1 : 0;
+  camState.blend = THREE.MathUtils.lerp(camState.blend, targetBlend, Math.min(1, dt * 4.5));
+  camState.yawOffset = THREE.MathUtils.lerp(camState.yawOffset, camState.targetYaw, Math.min(1, dt * 7));
+  camState.pitchOffset = THREE.MathUtils.lerp(camState.pitchOffset, camState.targetPitch, Math.min(1, dt * 7));
+
+  const swayX = Math.sin(elapsed * 0.35) * 0.06;
+  const swayY = Math.cos(elapsed * 0.28) * 0.03;
+
+  const orbitRadius = 4.05;
+  thirdPos.set(
+    0.35 + Math.sin(camState.yawOffset) * orbitRadius + swayX,
+    2.12 + camState.pitchOffset * 1.4 + swayY,
+    -1.05 + Math.cos(camState.yawOffset) * orbitRadius
+  );
+  thirdLook.set(0.32, 1.38 + camState.pitchOffset * 0.5, -4.5);
+
+  firstPos.set(0.0 + swayX * 0.25, 1.54 + swayY * 0.3, -1.24);
+  firstLook.set(
+    Math.sin(camState.yawOffset * 1.45) * 8,
+    1.55 + Math.sin(camState.pitchOffset * 1.3) * 4,
+    -1.24 - Math.cos(camState.yawOffset * 1.45) * 8
+  );
+
+  camera.position.lerpVectors(thirdPos, firstPos, camState.blend);
+  finalLook.lerpVectors(thirdLook, firstLook, camState.blend);
+  camera.lookAt(finalLook);
+
+  const isFirstView = camState.blend > 0.62;
+  playerAvatar.root.visible = !isFirstView;
+  firstPersonRig.group.visible = isFirstView;
+
+  // 3. Player avatar, 1st-person rig & idle wisps
+  const isPuffing = breath.phase === 'inhale';
+  playerAvatar.update(dt, elapsed, isPuffing);
+  firstPersonRig.update(dt, elapsed, isPuffing);
+
+  playerWispTimer -= dt;
+  if (playerWispTimer <= 0) {
+    if (appState.avatar.item === 'cigarette') {
+      if (isFirstView) {
+        firstPersonRig.getEmberWorldPos(tmpPos);
+      } else {
+        playerAvatar.getEmberWorldPos(tmpPos);
+      }
+      smokeSystem.emitIdleWisp(tmpPos);
+      playerWispTimer = isPuffing ? 0.16 : 0.45;
+    } else {
+      if (isFirstView) {
+        firstPersonRig.getMugTopWorldPos(tmpPos);
+      } else {
+        playerAvatar.getMugTopWorldPos(tmpPos);
+      }
+      smokeSystem.emitSteam(tmpPos);
+      playerWispTimer = 0.62;
+    }
+  }
+
+  // 4. World, companions, smoke & floating bubbles
+  world.update(dt, elapsed);
+  companions.update(dt, elapsed);
+  smokeSystem.update(dt, elapsed);
+  updateSpeechBubbles(performance.now());
+
+  renderer.render(scene, camera);
+}
+
+animate();

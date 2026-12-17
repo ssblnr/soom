@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3b4675" />
+      <stop offset="55%" stop-color="#c97b8b" />
+      <stop offset="100%" stop-color="#ffb87a" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#sky)" />
+  <!-- Puffy smoke clouds -->
+  <circle cx="38" cy="21" r="6" fill="#fff7f2" opacity="0.9" />
+  <circle cx="44" cy="17" r="4.5" fill="#fff7f2" opacity="0.78" />
+  <circle cx="34" cy="29" r="3.8" fill="#fff7f2" opacity="0.82" />
+  <!-- Cute blocky rooftop rail & horizon -->
+  <rect x="0" y="47" width="64" height="17" rx="0" fill="#2b3044" opacity="0.88" />
+  <rect x="6" y="40" width="52" height="3.5" rx="1.75" fill="#d5dae6" />
+  <rect x="14" y="43" width="3" height="12" fill="#9ea6ba" />
+  <rect x="47" y="43" width="3" height="12" fill="#9ea6ba" />
+  <!-- Tiny glowing ember -->
+  <circle cx="32" cy="36" r="3.4" fill="#ff7426" />
+  <circle cx="32" cy="36" r="1.6" fill="#fff0a6" />
+</svg>
