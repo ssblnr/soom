@@ -135,18 +135,9 @@
           <span id="camera-label">3인칭</span>
         </button>
 
-        <button id="btn-skill-menu" class="pill-btn glass" title="담배 종류 / 스킬 선택">
-          <span id="skill-menu-label">연초 ▾</span>
-        </button>
-
         <button id="btn-bubble-menu" class="pill-btn glass" title="한마디 띄우기">
           한마디
         </button>
-      </div>
-
-      <!-- Quick Cigarette/Item Skill Picker Popover -->
-      <div id="skill-popover" class="skill-popover glass hidden">
-        <div class="skill-grid" id="skill-quick-grid"></div>
       </div>
 
       <!-- Quick Speech Bubble Picker Popover -->
@@ -182,7 +173,7 @@
               <span id="puff-label" class="puff-label">꾹 누르기</span>
             </div>
           </button>
-          <div id="breath-hint" class="breath-hint">WASD·바닥 클릭 이동 · Space 한 모금 · V 시점</div>
+          <div id="breath-hint" class="breath-hint">WASD·바닥 클릭 이동 · Space 한 모금 · 1~6 스킬</div>
           <div id="cig-pips" class="cig-pips" aria-label="남은 모금"></div>
         </div>
 
@@ -190,6 +181,9 @@
           새 개비
         </button>
       </div>
+
+      <!-- 1-Row Game Skill Hotbar (Keys 1-6 or 1-tap switch, zero popups!) -->
+      <div id="skill-hotbar" class="skill-hotbar glass" role="group" aria-label="담배 종류 및 아이템 선택"></div>
     </footer>
   </div>
 
@@ -201,8 +195,8 @@
     </div>
 
     <div class="drawer-section">
-      <label class="section-label">담배 종류 & 아이템 (스킬)</label>
-      <div id="drawer-skill-grid" class="skill-grid compact"></div>
+      <label class="section-label">캐릭터 선택</label>
+      <div id="species-grid" class="species-grid"></div>
     </div>
 
     <div class="drawer-section">
@@ -244,7 +238,7 @@
         <button class="choice-btn active" data-accessory="none">없음</button>
         <button class="choice-btn" data-accessory="headphones">헤드폰</button>
         <button class="choice-btn" data-accessory="sunglasses">선글라스</button>
-        <button class="choice-btn" data-accessory="catEars">고양이 귀</button>
+        <button class="choice-btn" data-accessory="catEars">미니 왕관</button>
       </div>
     </div>
 

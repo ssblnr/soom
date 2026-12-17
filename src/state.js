@@ -1,3 +1,12 @@
+export const SPECIES_LIST = [
+  { id: 'bear', label: '곰돌이', fur: '#d9a474', muzzle: '#f5dfc8' },
+  { id: 'cat', label: '고양이', fur: '#ebb176', muzzle: '#faecd9' },
+  { id: 'bunny', label: '토끼', fur: '#f4f0eb', muzzle: '#ffffff' },
+  { id: 'shiba', label: '시바견', fur: '#dfa15c', muzzle: '#faf1e1' },
+  { id: 'duck', label: '오리', fur: '#f7dc79', muzzle: '#f79c4c' },
+  { id: 'ghost', label: '유령', fur: '#f4f6fc', muzzle: '#ffffff' },
+];
+
 export const PALETTE = [
   { id: 'coral', label: '코랄 핑크', hex: '#ee9390' },
   { id: 'sage', label: '세이지 그린', hex: '#8db995' },
@@ -76,7 +85,7 @@ export const HEALTH_MILESTONES = [
   { id: 'm14d', hours: 24 * 14, title: '2주', desc: '혈액순환과 폐 기능이 눈에 띄게 개선됩니다' },
 ];
 
-const STORAGE_KEY = 'rooftop_5min_state_v3';
+const STORAGE_KEY = 'rooftop_5min_state_v4';
 
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -90,12 +99,13 @@ function createInitialState() {
     mood: 'sunset',
     cameraMode: 'third',
     avatar: {
-      outfitType: pick(outfitChoices), // 'hoodie' | 'scarf' | 'jacket'
+      species: pick(SPECIES_LIST).id, // 'bear' | 'cat' | 'bunny' | 'shiba' | 'duck' | 'ghost'
+      outfitType: pick(outfitChoices),
       hoodieColor: topColor,
       pantsColor: pick(PANTS_PALETTE).hex,
-      hatType: pick(hatChoices), // 'cap' | 'beanie' | 'none'
+      hatType: pick(hatChoices),
       hatColor: pick(PALETTE).hex,
-      item: 'classic', // 'classic' | 'menthol' | 'vape' | 'cigar' | 'lollipop' | 'coffee'
+      item: 'classic',
       accessory: 'none',
     },
     stats: {
@@ -124,16 +134,21 @@ function createInitialState() {
 function loadSavedState() {
   const fresh = createInitialState();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('rooftop_5min_state_v2');
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem('rooftop_5min_state_v3') ||
+      localStorage.getItem('rooftop_5min_state_v2');
     if (!raw) return fresh;
     const parsed = JSON.parse(raw);
     const mergedProfile = { ...fresh.profile, ...(parsed.profile || {}) };
-    // Upgrade old generic default nickname to a distinct random one
     if (!mergedProfile.nickname || mergedProfile.nickname === '익명의 동행') {
       mergedProfile.nickname = fresh.profile.nickname;
     }
     const mergedAvatar = { ...fresh.avatar, ...(parsed.avatar || {}) };
     mergedAvatar.item = normalizeItemId(mergedAvatar.item);
+    if (!SPECIES_LIST.some((s) => s.id === mergedAvatar.species)) {
+      mergedAvatar.species = fresh.avatar.species;
+    }
     return {
       ...fresh,
       ...parsed,

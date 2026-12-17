@@ -158,54 +158,101 @@ body {
   box-shadow: 0 0 8px var(--accent-mint);
 }
 
-.skill-popover {
+.skill-hotbar {
   pointer-events: auto;
-  padding: 10px;
-  border-radius: 18px;
-  background: var(--glass-bg-strong);
-  max-width: 360px;
-  width: calc(100vw - 36px);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
 }
 
-.skill-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.skill-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  padding: 8px 10px;
-  color: var(--text-main);
+.hotbar-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 6px 11px;
+  color: var(--text-soft);
   font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  text-align: left;
   transition: all 0.16s ease;
 }
 
-.skill-card:hover {
-  background: rgba(255, 255, 255, 0.16);
+.hotbar-slot:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.1);
 }
 
-.skill-card.active {
-  background: rgba(255, 159, 104, 0.22);
-  border-color: rgba(255, 159, 104, 0.6);
-}
-
-.skill-card strong {
-  font-size: 12px;
+.hotbar-slot.active {
+  background: rgba(255, 159, 104, 0.24);
+  border-color: rgba(255, 159, 104, 0.62);
+  color: #fff;
   font-weight: 700;
 }
 
-.skill-card span {
-  font-size: 10.5px;
+.hotbar-key {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.62;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.hotbar-slot.active .hotbar-key {
+  opacity: 0.95;
+  background: rgba(255, 159, 104, 0.38);
+}
+
+.species-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.species-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 11px;
+  padding: 8px 6px;
   color: var(--text-soft);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.species-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.species-btn.active {
+  background: rgba(142, 224, 181, 0.22);
+  border-color: rgba(142, 224, 181, 0.58);
+  color: #fff;
+  font-weight: 700;
+}
+
+.species-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(0, 0, 0, 0.18);
 }
 
 .puff-skill-tag {

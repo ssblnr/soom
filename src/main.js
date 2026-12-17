@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  SPECIES_LIST,
   PALETTE,
   PANTS_PALETTE,
   ITEM_SKILLS,
@@ -496,7 +497,7 @@ function releasePuff() {
       } else if (n === 2) {
         showToast('2개비 참음! 새 뷰 [겨울 눈] & [선글라스]가 해금되었어요', 4500);
       } else if (n === 3) {
-        showToast('3개비 참음! 스페셜 [고양이 귀]가 해금되었어요', 4500);
+        showToast('3개비 참음! 스페셜 [미니 왕관]이 해금되었어요', 4500);
       } else {
         showToast(
           `한 개비를 대리만족으로 넘겼어요 (누적 ${n}개비 · ₩${saved.toLocaleString()})`,
@@ -534,7 +535,7 @@ function finishExhale() {
   breath.exhaleTime = 0;
   btnPuff.classList.remove('inhaling', 'exhaling');
   puffLabelEl.textContent = item === 'coffee' ? '한 모금' : item === 'lollipop' ? '한 입' : '꾹 누르기';
-  breathHintEl.textContent = 'WASD·바닥 클릭 이동 · Space 한 모금 · V 시점';
+  breathHintEl.textContent = 'WASD·바닥 클릭 이동 · Space 한 모금 · 1~6 스킬';
   setRingRatio(0);
 }
 
@@ -572,11 +573,13 @@ window.addEventListener('keydown', (e) => {
     startPuff();
   } else if (e.key.toLowerCase() === 'v' && !e.repeat) {
     toggleCameraMode();
+  } else if (!e.repeat && e.key >= '1' && e.key <= '6') {
+    const idx = Number(e.key) - 1;
+    if (ITEM_SKILLS[idx]) selectItemSkill(ITEM_SKILLS[idx].id);
   } else if (e.key === 'Escape') {
     quitModalBackdrop.classList.add('hidden');
     drawerEl.classList.add('hidden');
     bubblePopover.classList.add('hidden');
-    skillPopover.classList.add('hidden');
     roomPopover.classList.add('hidden');
   }
 });
@@ -715,11 +718,8 @@ const btnCloseDrawer = document.getElementById('btn-close-drawer');
 const drawerEl = document.getElementById('drawer');
 const btnCamera = document.getElementById('btn-camera');
 const cameraLabelEl = document.getElementById('camera-label');
-const btnSkillMenu = document.getElementById('btn-skill-menu');
-const skillMenuLabelEl = document.getElementById('skill-menu-label');
-const skillPopover = document.getElementById('skill-popover');
-const skillQuickGrid = document.getElementById('skill-quick-grid');
-const drawerSkillGrid = document.getElementById('drawer-skill-grid');
+const skillHotbarEl = document.getElementById('skill-hotbar');
+const speciesGridEl = document.getElementById('species-grid');
 const btnSecondaryAction = document.getElementById('btn-secondary-action');
 const btnNewCig = document.getElementById('btn-new-cig');
 const btnBubbleMenu = document.getElementById('btn-bubble-menu');
@@ -773,28 +773,40 @@ function selectItemSkill(itemId) {
   showToast(`${meta.label} 선택 — ${meta.skill}`, 2000);
 }
 
-function buildSkillGrids() {
-  [skillQuickGrid, drawerSkillGrid].forEach((container) => {
-    container.innerHTML = '';
-    for (const sk of ITEM_SKILLS) {
-      const btn = document.createElement('button');
-      btn.className = 'skill-card';
-      btn.dataset.skillId = sk.id;
-      btn.innerHTML = `<strong>${sk.label}</strong><span>${sk.skill}</span>`;
-      btn.addEventListener('click', () => {
-        selectItemSkill(sk.id);
-        skillPopover.classList.add('hidden');
-      });
-      container.appendChild(btn);
-    }
+function buildSkillHotbar() {
+  skillHotbarEl.innerHTML = '';
+  ITEM_SKILLS.forEach((sk, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'hotbar-slot';
+    btn.dataset.skillId = sk.id;
+    btn.title = `${sk.label} (${sk.skill})`;
+    btn.innerHTML = `<span class="hotbar-key">${idx + 1}</span><span>${sk.short}</span>`;
+    btn.addEventListener('click', () => selectItemSkill(sk.id));
+    skillHotbarEl.appendChild(btn);
   });
 }
 
-btnSkillMenu.addEventListener('click', () => {
-  unlockAudioOnce();
-  bubblePopover.classList.add('hidden');
-  skillPopover.classList.toggle('hidden');
-});
+function buildSpeciesGrid() {
+  speciesGridEl.innerHTML = '';
+  for (const sp of SPECIES_LIST) {
+    const btn = document.createElement('button');
+    btn.className = 'species-btn';
+    btn.dataset.species = sp.id;
+    btn.innerHTML = `<span class="species-dot" style="background:${sp.fur}"></span><span>${sp.label}</span>`;
+    if (appState.avatar.species === sp.id) btn.classList.add('active');
+    btn.addEventListener('click', () => {
+      appState.avatar.species = sp.id;
+      playerAvatar.setAppearance(appState.avatar);
+      firstPersonRig.setAppearance(appState.avatar);
+      multiplayer.broadcastState(true);
+      saveState();
+      speciesGridEl.querySelectorAll('.species-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.species === sp.id);
+      });
+    });
+    speciesGridEl.appendChild(btn);
+  }
+}
 
 function renderStatsUI() {
   const count = appState.stats.resistedCigarettes;
@@ -831,7 +843,7 @@ function renderUnlockStates() {
     none: '없음',
     headphones: '헤드폰',
     sunglasses: '선글라스',
-    catEars: '고양이 귀',
+    catEars: '미니 왕관',
   };
   document.querySelectorAll('[data-accessory]').forEach((btn) => {
     const key = btn.dataset.accessory;
@@ -896,7 +908,7 @@ function renderQuitDashboard() {
   const tiers = [
     { req: 1, label: '새벽 바다 뷰 + 헤드폰' },
     { req: 2, label: '겨울 눈 뷰 + 선글라스' },
-    { req: 3, label: '고양이 귀 액세서리' },
+    { req: 3, label: '미니 왕관 액세서리' },
   ];
   unlocksListEl.innerHTML = '';
   for (const t of tiers) {
@@ -974,7 +986,6 @@ function renderItemUI() {
   const isStickOrCigar = item === 'classic' || item === 'menthol' || item === 'cigar';
 
   puffSkillTagEl.textContent = meta.short;
-  skillMenuLabelEl.textContent = `${meta.short} ▾`;
   if (breath.phase === 'idle') {
     puffLabelEl.textContent = item === 'coffee' ? '한 모금' : item === 'lollipop' ? '한 입' : '꾹 누르기';
   }
@@ -1098,7 +1109,6 @@ btnNewCig.addEventListener('click', () => {
 
 btnBubbleMenu.addEventListener('click', () => {
   unlockAudioOnce();
-  skillPopover.classList.add('hidden');
   bubblePopover.classList.toggle('hidden');
 });
 
@@ -1266,7 +1276,8 @@ function buildSwatches(containerId, stateKey, palette = PALETTE) {
   }
 }
 
-buildSkillGrids();
+buildSkillHotbar();
+buildSpeciesGrid();
 buildSwatches('hoodie-swatches', 'hoodieColor', PALETTE);
 buildSwatches('pants-swatches', 'pantsColor', PANTS_PALETTE);
 buildSwatches('hat-swatches', 'hatColor', PALETTE);
