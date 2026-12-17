@@ -224,6 +224,17 @@ body {
   animation: pulseDot 2.4s ease-in-out infinite;
 }
 
+.presence-dot.connecting {
+  background: #ffd166;
+  box-shadow: 0 0 8px #ffd166;
+}
+
+.presence-dot.offline {
+  background: #ff6b6b;
+  box-shadow: 0 0 8px #ff6b6b;
+  animation: none;
+}
+
 @keyframes pulseDot {
   0%, 100% { opacity: 0.65; transform: scale(0.95); }
   50% { opacity: 1; transform: scale(1.15); }

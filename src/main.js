@@ -130,15 +130,21 @@ function getLocalMultiplayerState() {
 function updatePresenceUI(peerCount, status) {
   const realTotal = peerCount + 1;
   const aiCount = companions.getCount();
+  const dot = btnRoom.querySelector('.presence-dot');
+  if (dot) {
+    dot.classList.toggle('connecting', status === 'connecting');
+    dot.classList.toggle('offline', status === 'offline');
+  }
+
   if (status === 'connecting') {
-    presenceTextEl.textContent = '실시간 연결 중...';
+    presenceTextEl.textContent = '실시간 서버 연결 중...';
   } else if (status === 'offline') {
-    presenceTextEl.textContent = `${1 + aiCount}명 (오프라인)`;
+    presenceTextEl.textContent = `연결 실패 (혼자 보는 중)`;
   } else if (peerCount > 0) {
     presenceTextEl.textContent =
       aiCount > 0 ? `실시간 ${realTotal}명 (+AI ${aiCount})` : `실시간 ${realTotal}명 동행 중`;
   } else {
-    presenceTextEl.textContent = aiCount > 0 ? `실시간 대기 · 동행 ${1 + aiCount}명` : '실시간 1명 (대기 중)';
+    presenceTextEl.textContent = aiCount > 0 ? `실시간 연결됨 · 1명 (+AI ${aiCount})` : '실시간 연결됨 · 1명';
   }
 
   const roomId = multiplayer.getRoomId();

@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { createBlockyAvatar } from './avatar.js';
 
-const APP_ID = 'ssblnr-soom-rooftop-v1';
+const BROKERS = [
+  'wss://mqtt.eclipseprojects.io:443/mqtt',
+  'wss://broker.emqx.io:8084/mqtt',
+];
+const TOPIC_PREFIX = 'soom-rooftop-ssblnr/v1/room';
+const HEARTBEAT_MS = 5000;
+const STALE_TIMEOUT_MS = 16000;
 
 function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -10,8 +16,9 @@ function lerpAngle(a, b, t) {
 }
 
 /**
- * Zero-backend WebRTC P2P Multiplayer Manager (powered by Trystero over Nostr relays).
- * Works directly on static hosting like GitHub Pages with no server or API keys.
+ * Fast, firewall-friendly real-time multiplayer over Secure WebSockets (MQTT WSS).
+ * Works across different PCs, mobile LTE/5G, office Wi-Fi, and static GitHub Pages
+ * with zero WebRTC NAT/STUN issues and automatic broker failover.
  */
 export function createMultiplayerManager({
   scene,
@@ -22,17 +29,27 @@ export function createMultiplayerManager({
   onToast,
   onGreetReceived,
 }) {
-  let trysteroMod = null;
-  let room = null;
+  const myId = `u_${Math.random().toString(36).slice(2, 10)}`;
+
+  let client = null;
   let currentRoomId = 'public';
-  let sendStateAction = null;
-  let sendEventAction = null;
   let status = 'connecting'; // 'connecting' | 'online' | 'offline'
+  let brokerIndex = 0;
+  let connectGuardTimer = null;
+  let heartbeatTimer = null;
+  let lastBroadcastAt = 0;
 
   const peers = new Map(); // peerId -> remote peer object
   const interactiveRoots = [];
   const tmpPos = new THREE.Vector3();
-  let lastBroadcastAt = 0;
+
+  function roomTopic(roomId) {
+    return `${TOPIC_PREFIX}/${roomId}`;
+  }
+
+  function myTopic() {
+    return `${roomTopic(currentRoomId)}/${myId}`;
+  }
 
   function rebuildInteractiveRoots() {
     interactiveRoots.length = 0;
@@ -41,17 +58,21 @@ export function createMultiplayerManager({
     }
   }
 
-  function removePeer(peerId) {
+  function removePeer(peerId, silent = false) {
     const p = peers.get(peerId);
     if (!p) return;
     scene.remove(p.avatar.root);
     peers.delete(peerId);
     rebuildInteractiveRoots();
     onPeerCountChange(peers.size, status);
-    onToast(`${p.nickname || '동행'}님이 옥상을 내려갔어요`, 2200);
+    if (!silent) {
+      onToast(`${p.nickname || '동행'}님이 옥상을 내려갔어요`, 2200);
+    }
   }
 
   function upsertPeer(peerId, data) {
+    if (!peerId || peerId === myId || !data) return;
+
     let p = peers.get(peerId);
     if (!p) {
       const avConfig = data.avatar || {
@@ -62,8 +83,8 @@ export function createMultiplayerManager({
         accessory: 'none',
       };
       const avatar = createBlockyAvatar(avConfig);
-      const startX = typeof data.x === 'number' ? data.x : (Math.random() - 0.5) * 3.5;
-      const startZ = typeof data.z === 'number' ? data.z : 0.4 + Math.random() * 0.8;
+      const startX = typeof data.x === 'number' ? data.x : (Math.random() - 0.5) * 3.2;
+      const startZ = typeof data.z === 'number' ? data.z : -0.8;
       avatar.root.position.set(startX, 0.03, startZ);
       avatar.root.rotation.y = typeof data.rotY === 'number' ? data.rotY : 0;
       avatar.root.traverse((obj) => {
@@ -82,6 +103,7 @@ export function createMultiplayerManager({
         isWalking: Boolean(data.isWalking),
         item: avConfig.item || 'cigarette',
         wispTimer: Math.random() * 0.5,
+        lastSeen: Date.now(),
       };
       peers.set(peerId, p);
       rebuildInteractiveRoots();
@@ -90,6 +112,7 @@ export function createMultiplayerManager({
       onShowBubble(`peer:${peerId}`, `${p.nickname} 입장`, 2600);
     }
 
+    p.lastSeen = Date.now();
     if (typeof data.x === 'number') p.targetX = data.x;
     if (typeof data.z === 'number') p.targetZ = data.z;
     if (typeof data.rotY === 'number') p.targetRotY = data.rotY;
@@ -105,6 +128,9 @@ export function createMultiplayerManager({
   function handlePeerEvent(peerId, ev) {
     const p = peers.get(peerId);
     if (!p || !ev || !ev.type) return;
+    p.lastSeen = Date.now();
+
+    if (ev.targetId && ev.targetId !== myId) return;
 
     if (ev.type === 'exhale') {
       p.isPuffing = false;
@@ -132,84 +158,171 @@ export function createMultiplayerManager({
     }
   }
 
-  function leaveCurrentRoom() {
-    if (room) {
+  function publish(payload) {
+    if (!client || !client.connected) return;
+    try {
+      client.publish(myTopic(), JSON.stringify(payload), { qos: 0 });
+    } catch {
+      // ignore transient network errors
+    }
+  }
+
+  function cleanupConnection() {
+    clearTimeout(connectGuardTimer);
+    clearInterval(heartbeatTimer);
+    connectGuardTimer = null;
+    heartbeatTimer = null;
+
+    if (client) {
       try {
-        room.leave();
+        if (client.connected) {
+          client.publish(myTopic(), JSON.stringify({ kind: 'leave', id: myId }), { qos: 0 });
+        }
+        client.end(true);
       } catch {
         // ignore
       }
-      room = null;
+      client = null;
     }
-    for (const p of peers.values()) {
-      scene.remove(p.avatar.root);
+
+    for (const peerId of Array.from(peers.keys())) {
+      removePeer(peerId, true);
     }
-    peers.clear();
-    rebuildInteractiveRoots();
-    sendStateAction = null;
-    sendEventAction = null;
   }
 
-  async function join(roomId = 'public') {
-    leaveCurrentRoom();
-    currentRoomId = roomId || 'public';
-    status = 'connecting';
-    onPeerCountChange(0, status);
-
-    try {
-      if (!trysteroMod) {
-        trysteroMod = await import('https://esm.run/trystero');
-      }
-      room = trysteroMod.joinRoom({ appId: APP_ID }, `soom-room-${currentRoomId}`);
-      const [sendState, getState] = room.makeAction('state');
-      const [sendEvent, getEvent] = room.makeAction('event');
-      sendStateAction = sendState;
-      sendEventAction = sendEvent;
-
-      getState((data, peerId) => upsertPeer(peerId, data));
-      getEvent((ev, peerId) => handlePeerEvent(peerId, ev));
-
-      room.onPeerJoin((peerId) => {
-        // Send our full current presence immediately to the newcomer
-        if (sendStateAction) {
-          sendStateAction(getLocalState(), peerId);
-        }
-      });
-
-      room.onPeerLeave((peerId) => removePeer(peerId));
-
-      status = 'online';
-      onPeerCountChange(peers.size, status);
-    } catch (err) {
-      console.warn('[soom] Multiplayer relay unavailable, running in solo/AI mode:', err);
+  function connectBroker(index) {
+    if (!window.mqtt || typeof window.mqtt.connect !== 'function') {
       status = 'offline';
       onPeerCountChange(0, status);
+      return;
     }
+
+    const brokerUrl = BROKERS[index];
+    if (!brokerUrl) {
+      status = 'offline';
+      onPeerCountChange(0, status);
+      return;
+    }
+
+    const activeRoom = currentRoomId;
+    const subTopic = `${roomTopic(activeRoom)}/+`;
+    const willPayload = JSON.stringify({ kind: 'leave', id: myId });
+
+    const c = window.mqtt.connect(brokerUrl, {
+      clientId: `soom_${myId}_${Math.random().toString(16).slice(2, 6)}`,
+      clean: true,
+      keepalive: 30,
+      reconnectPeriod: 3000,
+      connectTimeout: 6000,
+      will: {
+        topic: `${roomTopic(activeRoom)}/${myId}`,
+        payload: willPayload,
+        qos: 0,
+        retain: false,
+      },
+    });
+    client = c;
+
+    // If this broker doesn't connect within 5s, fail over to next public broker
+    clearTimeout(connectGuardTimer);
+    connectGuardTimer = setTimeout(() => {
+      if (client === c && !c.connected) {
+        try {
+          c.end(true);
+        } catch {
+          // ignore
+        }
+        brokerIndex = index + 1;
+        if (brokerIndex < BROKERS.length) {
+          connectBroker(brokerIndex);
+        } else {
+          status = 'offline';
+          onPeerCountChange(0, status);
+        }
+      }
+    }, 5500);
+
+    c.on('connect', () => {
+      if (client !== c) return;
+      clearTimeout(connectGuardTimer);
+      status = 'online';
+      onPeerCountChange(peers.size, status);
+
+      c.subscribe(subTopic, { qos: 0 }, (err) => {
+        if (err || client !== c) return;
+        // Announce arrival so existing players in this room reply immediately
+        publish({ kind: 'hello', id: myId, state: getLocalState() });
+      });
+
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = setInterval(() => {
+        if (client !== c || !c.connected) return;
+        publish({ kind: 'state', id: myId, state: getLocalState() });
+        const now = Date.now();
+        for (const [pid, p] of peers.entries()) {
+          if (now - p.lastSeen > STALE_TIMEOUT_MS) {
+            removePeer(pid, false);
+          }
+        }
+      }, HEARTBEAT_MS);
+    });
+
+    c.on('message', (_topic, payloadBuf) => {
+      if (client !== c) return;
+      try {
+        const msg = JSON.parse(payloadBuf.toString());
+        if (!msg || msg.id === myId) return;
+
+        if (msg.kind === 'hello') {
+          upsertPeer(msg.id, msg.state);
+          // Immediately reply with our state so the newcomer sees us right away!
+          publish({ kind: 'state', id: myId, state: getLocalState() });
+        } else if (msg.kind === 'state') {
+          upsertPeer(msg.id, msg.state);
+        } else if (msg.kind === 'event') {
+          handlePeerEvent(msg.id, msg.ev);
+        } else if (msg.kind === 'leave') {
+          removePeer(msg.id, false);
+        }
+      } catch {
+        // ignore malformed packets
+      }
+    });
+
+    c.on('offline', () => {
+      if (client !== c) return;
+      status = 'connecting';
+      onPeerCountChange(peers.size, status);
+    });
   }
 
-  function broadcastState(force = false) {
-    if (!sendStateAction || peers.size === 0) return;
-    const now = performance.now();
-    if (!force && now - lastBroadcastAt < 65) return;
-    lastBroadcastAt = now;
-    try {
-      sendStateAction(getLocalState());
-    } catch {
-      // ignore transient peer disconnect
+  function join(roomId = 'public') {
+    cleanupConnection();
+    currentRoomId = roomId || 'public';
+    status = 'connecting';
+    brokerIndex = 0;
+    onPeerCountChange(0, status);
+    connectBroker(0);
+  }
+
+  window.addEventListener('beforeunload', () => {
+    if (client && client.connected) {
+      publish({ kind: 'leave', id: myId });
     }
+  });
+
+  function broadcastState(force = false) {
+    if (!client || !client.connected) return;
+    const now = performance.now();
+    if (!force && now - lastBroadcastAt < 75) return;
+    lastBroadcastAt = now;
+    publish({ kind: 'state', id: myId, state: getLocalState() });
   }
 
   function broadcastEvent(ev, targetPeerId) {
-    if (!sendEventAction || peers.size === 0) return;
-    try {
-      if (targetPeerId) {
-        sendEventAction(ev, targetPeerId);
-      } else {
-        sendEventAction(ev);
-      }
-    } catch {
-      // ignore
-    }
+    if (!client || !client.connected) return;
+    const payloadEv = targetPeerId ? { ...ev, targetId: targetPeerId } : ev;
+    publish({ kind: 'event', id: myId, ev: payloadEv });
   }
 
   function greetPeer(peerId) {
