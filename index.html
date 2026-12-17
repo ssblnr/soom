@@ -31,7 +31,8 @@
 <body>
   <canvas id="scene-canvas"></canvas>
 
-  <!-- 2D projected floating speech bubbles above avatars -->
+  <!-- 2D projected floating nameplates & speech bubbles above avatars -->
+  <div id="nameplates-layer" aria-hidden="true"></div>
   <div id="bubbles-layer" aria-hidden="true"></div>
 
   <!-- Soft vignette -->
@@ -97,7 +98,7 @@
       </div>
       <label class="room-toggle-row">
         <input id="check-ai-companions" type="checkbox" checked />
-        <span>AI 동행 캐릭터 함께 표시</span>
+        <span>벤치 옥상 고양이 함께 보기 🐱</span>
       </label>
     </div>
 
@@ -182,8 +183,22 @@
     </div>
 
     <div class="drawer-section">
-      <label class="section-label">후드 색상</label>
+      <label class="section-label">옷 스타일</label>
+      <div class="hat-toggle">
+        <button class="choice-btn active" data-outfit="hoodie">🧥 후드</button>
+        <button class="choice-btn" data-outfit="scarf">🧣 목도리</button>
+        <button class="choice-btn" data-outfit="jacket">⚾ 자켓</button>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <label class="section-label">상의 색상</label>
       <div id="hoodie-swatches" class="swatch-row"></div>
+    </div>
+
+    <div class="drawer-section">
+      <label class="section-label">하의 색상</label>
+      <div id="pants-swatches" class="swatch-row"></div>
     </div>
 
     <div class="drawer-section">

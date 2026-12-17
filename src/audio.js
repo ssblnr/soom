@@ -524,6 +524,33 @@ export function createAudioEngine(initialSettings) {
     osc.stop(now + 0.16);
   }
 
+  // Cute soft meow when petting the rooftop bench cat
+  function playCatMeow() {
+    init();
+    if (!ctx || !sfxBus) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(490, now + 0.28);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1400;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.3);
+
+    osc.connect(filter);
+    filter.connect(g);
+    g.connect(sfxBus);
+    osc.start(now);
+    osc.stop(now + 0.32);
+  }
+
   function playFinishChime() {
     init();
     if (!ctx || !sfxBus) return;
@@ -585,6 +612,7 @@ export function createAudioEngine(initialSettings) {
     playExhale,
     playAshTap,
     playGreetPop,
+    playCatMeow,
     playFinishChime,
     playTimerBell,
   };

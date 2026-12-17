@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   PALETTE,
+  PANTS_PALETTE,
   PUFFS_PER_CIG,
   PRICE_PER_CIG,
   HEALTH_MILESTONES,
@@ -50,9 +51,24 @@ const audio = createAudioEngine(appState.audio);
 
 // Player Avatar (slightly randomized start X near center so multiplayer joiners don't overlap)
 const playerAvatar = createBlockyAvatar(appState.avatar);
-const initialSpawnX = (Math.random() - 0.5) * 0.9;
+const initialSpawnX = (Math.random() - 0.5) * 1.8;
 playerAvatar.root.position.set(initialSpawnX, 0.03, -1.08);
 scene.add(playerAvatar.root);
+
+// Subtle mint ground ring under the local player's feet for instant self-identification
+const playerFootRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.36, 0.415, 32),
+  new THREE.MeshBasicMaterial({
+    color: '#8ee0b5',
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+playerFootRing.rotation.x = -Math.PI / 2;
+playerFootRing.position.set(initialSpawnX, 0.042, -1.08);
+scene.add(playerFootRing);
 
 // Player Movement State
 const playerMove = {
@@ -68,9 +84,30 @@ firstPersonRig.setAppearance(appState.avatar);
 firstPersonRig.group.visible = appState.cameraMode === 'first';
 camera.add(firstPersonRig.group);
 
-// --- 2D Floating Speech Bubbles Manager ---
+// --- 2D Floating Nameplates & Speech Bubbles ---
+const nameplatesLayer = document.getElementById('nameplates-layer');
+const nameplateEls = new Map(); // ownerId -> HTMLElement
 const bubblesLayer = document.getElementById('bubbles-layer');
 const activeBubbles = new Map();
+
+function ensureNameplate(ownerId, label, isMe = false) {
+  let el = nameplateEls.get(ownerId);
+  if (!el) {
+    el = document.createElement('div');
+    el.className = isMe ? 'nameplate me' : 'nameplate';
+    nameplatesLayer.appendChild(el);
+    nameplateEls.set(ownerId, el);
+  }
+  const desired = isMe ? `나 · ${label}` : label;
+  if (el.dataset.label !== desired) {
+    el.dataset.label = desired;
+    el.innerHTML = isMe
+      ? `<span class="nameplate-dot"></span><span></span>`
+      : `<span></span>`;
+    el.querySelector('span:last-child').textContent = desired;
+  }
+  return el;
+}
 
 function showSpeechBubble(ownerId, text, durationMs = 4000) {
   const clean = text.trim().slice(0, 24);
@@ -129,7 +166,6 @@ function getLocalMultiplayerState() {
 
 function updatePresenceUI(peerCount, status) {
   const realTotal = peerCount + 1;
-  const aiCount = companions.getCount();
   const dot = btnRoom.querySelector('.presence-dot');
   if (dot) {
     dot.classList.toggle('connecting', status === 'connecting');
@@ -139,12 +175,11 @@ function updatePresenceUI(peerCount, status) {
   if (status === 'connecting') {
     presenceTextEl.textContent = '실시간 서버 연결 중...';
   } else if (status === 'offline') {
-    presenceTextEl.textContent = `연결 실패 (혼자 보는 중)`;
+    presenceTextEl.textContent = '연결 실패 (혼자 보는 중)';
   } else if (peerCount > 0) {
-    presenceTextEl.textContent =
-      aiCount > 0 ? `실시간 ${realTotal}명 (+AI ${aiCount})` : `실시간 ${realTotal}명 동행 중`;
+    presenceTextEl.textContent = `실시간 ${realTotal}명 동행 중`;
   } else {
-    presenceTextEl.textContent = aiCount > 0 ? `실시간 연결됨 · 1명 (+AI ${aiCount})` : '실시간 연결됨 · 1명';
+    presenceTextEl.textContent = '실시간 연결됨 · 1명';
   }
 
   const roomId = multiplayer.getRoomId();
@@ -279,7 +314,7 @@ window.addEventListener('pointerup', (e) => {
     } else if (hit.kind === 'ai') {
       if (companions.greetCompanion(hit.id)) {
         playerAvatar.triggerNod();
-        audio.playGreetPop();
+        audio.playCatMeow();
       }
     } else if (hit.kind === 'floor') {
       const clamped = world.clampToRooftop(hit.point.x, hit.point.z);
@@ -1083,6 +1118,19 @@ document.querySelectorAll('[data-item]').forEach((btn) => {
   });
 });
 
+document.querySelectorAll('[data-outfit]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    appState.avatar.outfitType = btn.dataset.outfit;
+    playerAvatar.setAppearance(appState.avatar);
+    firstPersonRig.setAppearance(appState.avatar);
+    multiplayer.broadcastState(true);
+    saveState();
+    document.querySelectorAll('[data-outfit]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.outfit === appState.avatar.outfitType);
+    });
+  });
+});
+
 document.querySelectorAll('[data-hat]').forEach((btn) => {
   btn.addEventListener('click', () => {
     appState.avatar.hatType = btn.dataset.hat;
@@ -1111,16 +1159,16 @@ document.querySelectorAll('[data-accessory]').forEach((btn) => {
   });
 });
 
-function buildSwatches(containerId, stateKey) {
+function buildSwatches(containerId, stateKey, palette = PALETTE) {
   const container = document.getElementById(containerId);
   container.innerHTML = '';
-  for (const sw of PALETTE) {
+  for (const sw of palette) {
     const el = document.createElement('button');
     el.className = 'swatch';
     el.style.background = sw.hex;
     el.title = sw.label;
     el.setAttribute('aria-label', sw.label);
-    if (appState.avatar[stateKey].toLowerCase() === sw.hex.toLowerCase()) {
+    if ((appState.avatar[stateKey] || '').toLowerCase() === sw.hex.toLowerCase()) {
       el.classList.add('active');
     }
     el.addEventListener('click', () => {
@@ -1136,9 +1184,13 @@ function buildSwatches(containerId, stateKey) {
   }
 }
 
-buildSwatches('hoodie-swatches', 'hoodieColor');
-buildSwatches('hat-swatches', 'hatColor');
+buildSwatches('hoodie-swatches', 'hoodieColor', PALETTE);
+buildSwatches('pants-swatches', 'pantsColor', PANTS_PALETTE);
+buildSwatches('hat-swatches', 'hatColor', PALETTE);
 
+document.querySelectorAll('[data-outfit]').forEach((b) => {
+  b.classList.toggle('active', b.dataset.outfit === appState.avatar.outfitType);
+});
 document.querySelectorAll('[data-hat]').forEach((b) => {
   b.classList.toggle('active', b.dataset.hat === appState.avatar.hatType);
 });
@@ -1234,6 +1286,52 @@ function updatePlayerMovement(dt) {
       if (Math.abs(playerAvatar.root.rotation.y - prevY) > 0.004) {
         multiplayer.broadcastState(false);
       }
+    }
+  }
+}
+
+function updateNameplates(isFirstView) {
+  const activeIds = new Set();
+
+  // 1. Local player nameplate (hidden in 1st-person or while a speech bubble is showing)
+  if (!isFirstView && !activeBubbles.has('player')) {
+    activeIds.add('player');
+    const el = ensureNameplate('player', appState.profile.nickname || '나', true);
+    playerAvatar.getHeadTopWorldPos(tmpAnchor);
+    tmpAnchor.y -= 0.06;
+    tmpAnchor.project(camera);
+    if (tmpAnchor.z > 1) {
+      el.style.display = 'none';
+    } else {
+      el.style.display = 'inline-flex';
+      el.style.left = `${(tmpAnchor.x * 0.5 + 0.5) * window.innerWidth}px`;
+      el.style.top = `${(-tmpAnchor.y * 0.5 + 0.5) * window.innerHeight}px`;
+    }
+  }
+
+  // 2. Real remote players' nameplates
+  for (const p of multiplayer.getPeersList()) {
+    const key = `peer:${p.id}`;
+    if (activeBubbles.has(key)) continue;
+    activeIds.add(key);
+    const el = ensureNameplate(key, p.nickname || '동행', false);
+    p.avatar.getHeadTopWorldPos(tmpAnchor);
+    tmpAnchor.y -= 0.06;
+    tmpAnchor.project(camera);
+    if (tmpAnchor.z > 1) {
+      el.style.display = 'none';
+    } else {
+      el.style.display = 'inline-flex';
+      el.style.left = `${(tmpAnchor.x * 0.5 + 0.5) * window.innerWidth}px`;
+      el.style.top = `${(-tmpAnchor.y * 0.5 + 0.5) * window.innerHeight}px`;
+    }
+  }
+
+  // Remove stale or temporarily hidden nameplates
+  for (const [id, el] of nameplateEls.entries()) {
+    if (!activeIds.has(id)) {
+      el.remove();
+      nameplateEls.delete(id);
     }
   }
 }
@@ -1339,6 +1437,8 @@ function animate() {
 
   const isFirstView = camState.blend > 0.62;
   playerAvatar.root.visible = !isFirstView;
+  playerFootRing.visible = !isFirstView;
+  playerFootRing.position.set(playerAvatar.root.position.x, 0.042, playerAvatar.root.position.z);
   firstPersonRig.group.visible = isFirstView;
 
   // 3. Player avatar, 1st-person rig & idle wisps
@@ -1373,6 +1473,7 @@ function animate() {
   multiplayer.update(dt, elapsed);
   smokeSystem.update(dt, elapsed);
   updateSpeechBubbles(performance.now());
+  updateNameplates(isFirstView);
 
   renderer.render(scene, camera);
 }

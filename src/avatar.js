@@ -21,9 +21,11 @@ export function createBlockyAvatar(config) {
 
   const hoodieMat = matte(config.hoodieColor || '#84b7df', 0.72);
   const hoodieShadowMat = matte(darkenHex(config.hoodieColor || '#84b7df', 0.08), 0.75);
+  const sleeveMat = matte(config.hoodieColor || '#84b7df', 0.72);
+  const scarfMat = matte('#f4ede3', 0.8);
   const hatMat = matte(config.hatColor || config.hoodieColor || '#7eb2db', 0.7);
   const skinMat = matte('#f2caa8', 0.65);
-  const pantsMat = matte('#455168', 0.78);
+  const pantsMat = matte(config.pantsColor || '#455168', 0.78);
   const soleMat = matte('#f5f3ef', 0.7);
   const hairMat = matte('#483c38', 0.78);
 
@@ -57,24 +59,50 @@ export function createBlockyAvatar(config) {
     legPivots.push(legPivot);
   }
 
-  // --- Chunky Hoodie Torso ---
+  // --- Chunky Torso + Outfit Style Details ---
   const torso = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.62, 0.46, 4, 0.14), hoodieMat);
   torso.position.set(0, 0.78, 0);
   torso.castShadow = true;
   torso.receiveShadow = true;
   bodyGroup.add(torso);
 
-  // Sculpted hood resting on upper back (+Z side facing camera)
+  // Outfit 1: Sculpted hood resting on upper back (+Z)
+  const hoodStyleGroup = new THREE.Group();
   const hoodBack = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.24, 0.24, 4, 0.1), hoodieShadowMat);
   hoodBack.position.set(0, 1.02, 0.2);
   hoodBack.rotation.x = 0.28;
   hoodBack.castShadow = true;
-  bodyGroup.add(hoodBack);
-
   const hoodLip = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.12, 0.16, 3, 0.05), hoodieMat);
   hoodLip.position.set(0, 1.1, 0.13);
   hoodLip.rotation.x = -0.15;
-  bodyGroup.add(hoodLip);
+  hoodStyleGroup.add(hoodBack, hoodLip);
+  bodyGroup.add(hoodStyleGroup);
+
+  // Outfit 2: Cozy wrapped scarf with hanging tail on back
+  const scarfStyleGroup = new THREE.Group();
+  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.085, 10, 22), scarfMat);
+  scarfRing.rotation.x = Math.PI / 2;
+  scarfRing.position.set(0, 1.09, 0.01);
+  scarfRing.castShadow = true;
+  const scarfTail = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.34, 0.09, 3, 0.04), scarfMat);
+  scarfTail.position.set(0.11, 0.89, 0.24);
+  scarfTail.rotation.z = -0.12;
+  scarfTail.rotation.x = 0.12;
+  scarfTail.castShadow = true;
+  scarfStyleGroup.add(scarfRing, scarfTail);
+  scarfStyleGroup.visible = false;
+  bodyGroup.add(scarfStyleGroup);
+
+  // Outfit 3: Varsity jacket collar & hem trim (paired with cream sleeves!)
+  const jacketStyleGroup = new THREE.Group();
+  const collarTrim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 8, 20), soleMat);
+  collarTrim.rotation.x = Math.PI / 2;
+  collarTrim.position.set(0, 1.09, 0);
+  const hemTrim = new THREE.Mesh(new RoundedBoxGeometry(0.69, 0.08, 0.47, 3, 0.03), soleMat);
+  hemTrim.position.set(0, 0.51, 0);
+  jacketStyleGroup.add(collarTrim, hemTrim);
+  jacketStyleGroup.visible = false;
+  bodyGroup.add(jacketStyleGroup);
 
   // --- Head Pivot ---
   const headPivot = new THREE.Group();
@@ -223,7 +251,7 @@ export function createBlockyAvatar(config) {
   leftArmPivot.position.set(-0.37, 0.96, 0.0);
   bodyGroup.add(leftArmPivot);
 
-  const leftSleeve = new THREE.Mesh(new RoundedBoxGeometry(0.19, 0.42, 0.2, 3, 0.07), hoodieMat);
+  const leftSleeve = new THREE.Mesh(new RoundedBoxGeometry(0.19, 0.42, 0.2, 3, 0.07), sleeveMat);
   leftSleeve.position.set(-0.02, -0.14, -0.14);
   leftSleeve.rotation.x = 0.72;
   leftSleeve.rotation.z = 0.12;
@@ -240,7 +268,7 @@ export function createBlockyAvatar(config) {
   rightArmPivot.position.set(0.37, 0.96, 0.0);
   bodyGroup.add(rightArmPivot);
 
-  const rightUpper = new THREE.Mesh(new RoundedBoxGeometry(0.19, 0.34, 0.2, 3, 0.07), hoodieMat);
+  const rightUpper = new THREE.Mesh(new RoundedBoxGeometry(0.19, 0.34, 0.2, 3, 0.07), sleeveMat);
   rightUpper.position.set(0.04, -0.12, -0.06);
   rightUpper.rotation.z = -0.26;
   rightUpper.rotation.x = 0.4;
@@ -251,7 +279,7 @@ export function createBlockyAvatar(config) {
   forearmPivot.position.set(0.11, -0.22, -0.14);
   rightArmPivot.add(forearmPivot);
 
-  const rightForearm = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.28, 0.18, 3, 0.06), hoodieMat);
+  const rightForearm = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.28, 0.18, 3, 0.06), sleeveMat);
   rightForearm.position.set(0.01, 0.1, -0.06);
   rightForearm.rotation.x = -0.45;
   rightForearm.castShadow = true;
@@ -356,10 +384,33 @@ export function createBlockyAvatar(config) {
   headTopAnchor.position.set(0, 0.85, 0);
   headPivot.add(headTopAnchor);
 
+  let currentOutfit = config.outfitType || 'hoodie';
+  let currentTopHex = config.hoodieColor || '#84b7df';
+
+  function syncOutfitMaterials() {
+    hoodStyleGroup.visible = currentOutfit === 'hoodie';
+    scarfStyleGroup.visible = currentOutfit === 'scarf';
+    jacketStyleGroup.visible = currentOutfit === 'jacket';
+    if (currentOutfit === 'jacket') {
+      sleeveMat.color.set('#f4f1ea');
+    } else {
+      sleeveMat.color.set(currentTopHex);
+    }
+  }
+
   function setAppearance(opts) {
     if (opts.hoodieColor) {
+      currentTopHex = opts.hoodieColor;
       hoodieMat.color.set(opts.hoodieColor);
       hoodieShadowMat.color.copy(darkenHex(opts.hoodieColor, 0.08));
+    }
+    if (opts.outfitType) {
+      currentOutfit = opts.outfitType;
+    }
+    syncOutfitMaterials();
+
+    if (opts.pantsColor) {
+      pantsMat.color.set(opts.pantsColor);
     }
     if (opts.hatColor) {
       hatMat.color.set(opts.hatColor);
@@ -391,7 +442,9 @@ export function createBlockyAvatar(config) {
   }
 
   setAppearance({
+    outfitType: config.outfitType || 'hoodie',
     hoodieColor: config.hoodieColor || '#84b7df',
+    pantsColor: config.pantsColor || '#455168',
     hatColor: config.hatColor || config.hoodieColor || '#7eb2db',
     hatType: config.hatType || 'cap',
     item: currentItem,
@@ -612,7 +665,11 @@ export function createFirstPersonRig() {
   }
 
   function setAppearance(opts) {
-    if (opts.hoodieColor) sleeveMat.color.set(opts.hoodieColor);
+    if (opts.outfitType === 'jacket') {
+      sleeveMat.color.set('#f4f1ea');
+    } else if (opts.hoodieColor) {
+      sleeveMat.color.set(opts.hoodieColor);
+    }
     if (opts.item) {
       cigGroup.visible = opts.item === 'cigarette';
       coffeeGroup.visible = opts.item === 'coffee';

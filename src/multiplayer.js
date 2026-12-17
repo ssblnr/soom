@@ -377,6 +377,7 @@ export function createMultiplayerManager({
     greetPeer,
     getBubbleAnchor,
     interactiveRoots,
+    getPeersList: () => Array.from(peers.values()),
     getPeerCount: () => peers.size,
     getRoomId: () => currentRoomId,
     getStatus: () => status,

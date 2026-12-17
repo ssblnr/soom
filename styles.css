@@ -48,12 +48,50 @@ body {
   transition: background 0.8s ease;
 }
 
+#nameplates-layer,
 #bubbles-layer {
   position: fixed;
   inset: 0;
   pointer-events: none;
   overflow: hidden;
   z-index: 5;
+}
+
+#nameplates-layer {
+  z-index: 4;
+}
+
+.nameplate {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(18, 20, 32, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 252, 248, 0.92);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(8, 10, 20, 0.22);
+}
+
+.nameplate.me {
+  border-color: rgba(142, 224, 181, 0.45);
+  background: rgba(18, 26, 30, 0.62);
+}
+
+.nameplate-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-mint);
+  box-shadow: 0 0 6px var(--accent-mint);
 }
 
 .speech-bubble {

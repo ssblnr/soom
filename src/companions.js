@@ -1,186 +1,212 @@
 import * as THREE from 'three';
-import { createBlockyAvatar } from './avatar.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const QUIET_BUBBLES = [
-  '바람 시원하다',
-  '오늘도 수고했어',
-  '노을 예쁘네',
-  '잠깐 멍 때리는 중',
-  '한 개비 참았다 🌿',
-  '커피 향 좋다 ☕',
-  '야경 좋네...',
-  '조용해서 좋다',
-  '5분만 쉬자',
+const CAT_IDLE_BUBBLES = [
+  '냐옹... 🐾',
+  '바람 좋다냥',
+  '노을 예쁘다냥',
+  '잠깐 쉬다 가라냥',
+  '잘 참고 있다냥 🌿',
+  '그르릉...',
 ];
 
-const GREET_REPLIES = {
-  cigarette: [
-    '안녕하세요 :)',
-    '불 필요하시면 여기요 🔥',
-    '오늘도 잘 버티고 계시네요 🌿',
-    '바람 참 좋죠?',
-    '잠깐 쉬다 가요!',
-  ],
-  coffee: [
-    '안녕하세요 ☕',
-    '오늘도 수고 많으셨어요',
-    '따뜻한 커피 한 잔 어때요?',
-    '풍경 보니까 숨통 트이네요',
-    '금연 파이팅이에요 🌿',
-  ],
-};
+const CAT_PET_REPLIES = [
+  '냐옹~ 💛',
+  '쓰다듬어 줘서 고맙다냥 🐾',
+  '오늘도 수고 많았다냥',
+  '한 개비 잘 넘겼다냥 🌿',
+  '그르릉... 기분 좋다냥',
+];
 
-/**
- * Quiet Companions Manager.
- * Structured with a multiplayer-ready CompanionState shape so these local ambient
- * companions can be swapped directly for WebSocket / Supabase Realtime presence later.
- */
-export function createCompanionsManager(scene, smokeSystem, onShowBubble) {
-  const initialProfiles = [
-    {
-      id: 'companion-left',
-      name: '옥상손님 A',
-      slotX: -1.42,
-      slotZ: -1.12,
-      hoodieColor: '#ee9390',
-      hatType: 'cap',
-      hatColor: '#ea8785',
-      item: 'cigarette',
-      accessory: 'none',
-    },
-    {
-      id: 'companion-right',
-      name: '옥상손님 B',
-      slotX: 1.42,
-      slotZ: -1.12,
-      hoodieColor: '#8db995',
-      hatType: 'beanie',
-      hatColor: '#80ad88',
-      item: 'coffee',
-      accessory: 'headphones',
-    },
-  ];
+function createBlockyRooftopCat() {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
 
-  const interactiveRoots = [];
+  const matte = (color, roughness = 0.72) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
 
-  const companions = initialProfiles.map((profile, idx) => {
-    const avatar = createBlockyAvatar(profile);
-    avatar.root.position.set(profile.slotX, 0.03, profile.slotZ);
-    avatar.root.rotation.y = idx === 0 ? -0.07 : 0.08;
-    avatar.root.traverse((obj) => {
-      obj.userData.companionId = profile.id;
-    });
-    scene.add(avatar.root);
-    interactiveRoots.push(avatar.root);
+  const furMat = matte('#e8a96d', 0.76);
+  const creamMat = matte('#f8ecdb', 0.78);
+  const innerEarMat = matte('#f3b0b8', 0.72);
+  const eyeMat = matte('#25232e', 0.35);
+  const collarMat = matte('#e26d65', 0.65);
+  const bellMat = matte('#f5cf64', 0.32);
 
-    return {
-      ...profile,
-      avatar,
-      isPuffing: false,
-      nextActionIn: 2.5 + idx * 3.5 + Math.random() * 2.5,
-      puffTimer: 0,
-      wispTimer: Math.random() * 0.5,
-      nextBubbleIn: 7 + idx * 8 + Math.random() * 6,
-      lastGreetAt: 0,
-    };
-  });
+  // Chubby sitting body
+  const body = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.36, 0.5, 4, 0.13), furMat);
+  body.position.set(0, 0.19, 0);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  bodyPivot.add(body);
 
-  const tmpPos = new THREE.Vector3();
+  // Cream chest patch
+  const chest = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.24, 0.1, 3, 0.05), creamMat);
+  chest.position.set(0, 0.17, -0.22);
+  bodyPivot.add(chest);
 
-  function greetCompanion(id) {
-    const c = companions.find((item) => item.id === id);
-    if (!c) return false;
-    const now = performance.now();
-    if (now - c.lastGreetAt < 800) return false;
-    c.lastGreetAt = now;
-
-    c.avatar.triggerNod();
-    const pool = GREET_REPLIES[c.item] || GREET_REPLIES.cigarette;
-    const reply = pool[Math.floor(Math.random() * pool.length)];
-    onShowBubble(c.id, reply, 3600);
-
-    // Friendly little flame or steam reaction
-    if (c.item === 'cigarette' && reply.includes('불')) {
-      c.avatar.triggerLighterFlame();
-    } else if (c.item === 'coffee') {
-      c.avatar.getMugTopWorldPos(tmpPos);
-      smokeSystem.emitSteam(tmpPos);
-    }
-    return true;
+  // Tiny tucked front paws
+  const pawGeo = new RoundedBoxGeometry(0.11, 0.09, 0.14, 3, 0.04);
+  for (const side of [-1, 1]) {
+    const paw = new THREE.Mesh(pawGeo, creamMat);
+    paw.position.set(side * 0.1, 0.05, -0.22);
+    paw.castShadow = true;
+    bodyPivot.add(paw);
   }
 
+  // Cute collar & tiny golden bell
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.028, 8, 20), collarMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 0.36, -0.1);
+  bodyPivot.add(collar);
+
+  const bell = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), bellMat);
+  bell.position.set(0, 0.33, -0.26);
+  bodyPivot.add(bell);
+
+  // Head pivot
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 0.37, -0.11);
+  bodyPivot.add(headPivot);
+
+  const head = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.32, 0.34, 4, 0.12), furMat);
+  head.position.set(0, 0.15, 0);
+  head.castShadow = true;
+  headPivot.add(head);
+
+  // Pointy cat ears
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.15, 4), furMat);
+    ear.position.set(side * 0.13, 0.35, 0.01);
+    ear.rotation.z = -side * 0.18;
+    ear.rotation.y = Math.PI / 4;
+    ear.castShadow = true;
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.09, 4), innerEarMat);
+    inner.position.set(side * 0.13, 0.34, -0.01);
+    inner.rotation.z = -side * 0.18;
+    inner.rotation.y = Math.PI / 4;
+    headPivot.add(ear, inner);
+  }
+
+  // Cute face (facing -Z)
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), eyeMat);
+    eye.position.set(side * 0.085, 0.16, -0.168);
+    headPivot.add(eye);
+  }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), innerEarMat);
+  nose.position.set(0, 0.12, -0.172);
+  headPivot.add(nose);
+
+  // Articulated swaying tail (+Z back)
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.14, 0.24);
+  bodyPivot.add(tailPivot);
+
+  const tail1 = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.08, 0.24, 3, 0.03), furMat);
+  tail1.position.set(0, 0.04, 0.11);
+  tail1.rotation.x = 0.45;
+  tail1.castShadow = true;
+  const tailTip = new THREE.Mesh(new RoundedBoxGeometry(0.075, 0.18, 0.075, 3, 0.03), creamMat);
+  tailTip.position.set(0, 0.16, 0.21);
+  tailTip.rotation.x = -0.15;
+  tailPivot.add(tail1, tailTip);
+
+  const headTopAnchor = new THREE.Object3D();
+  headTopAnchor.position.set(0, 0.56, 0);
+  headPivot.add(headTopAnchor);
+
+  let happyTimer = 0;
+
+  function triggerHappy() {
+    happyTimer = 0.7;
+  }
+
+  function getHeadTopWorldPos(target = new THREE.Vector3()) {
+    return headTopAnchor.getWorldPosition(target);
+  }
+
+  function update(dt, elapsed) {
+    happyTimer = Math.max(0, happyTimer - dt);
+    const hop = happyTimer > 0 ? Math.sin((happyTimer / 0.7) * Math.PI) * 0.14 : 0;
+    const breath = Math.sin(elapsed * 2.1) * 0.008;
+    bodyPivot.position.y = breath + hop;
+
+    // Lazy curious head sway + affectionate nod when petted
+    headPivot.rotation.y = Math.sin(elapsed * 0.55) * 0.28;
+    headPivot.rotation.x = happyTimer > 0 ? -Math.sin((happyTimer / 0.7) * Math.PI) * 0.25 : 0;
+
+    // Gentle tail wag (faster when happy!)
+    const wagSpeed = happyTimer > 0 ? 11 : 2.6;
+    const wagAmp = happyTimer > 0 ? 0.55 : 0.26;
+    tailPivot.rotation.y = Math.sin(elapsed * wagSpeed) * wagAmp;
+  }
+
+  return { root, triggerHappy, getHeadTopWorldPos, update };
+}
+
+/**
+ * Corner Rooftop Mascot (Cute Blocky Bench Cat).
+ * Keeps the main railing 100% clear for real multiplayer visitors so there is
+ * zero confusion between AI and real humans, while keeping solo visits cozy.
+ */
+export function createCompanionsManager(scene, _smokeSystem, onShowBubble) {
+  const catId = 'rooftop-cat';
+  const cat = createBlockyRooftopCat();
+  // Perched peacefully on the right-side wooden bench overlooking the rooftop & sunset
+  cat.root.position.set(3.92, 0.51, -0.34);
+  cat.root.rotation.y = 0.48;
+  cat.root.traverse((obj) => {
+    obj.userData.companionId = catId;
+  });
+  scene.add(cat.root);
+
+  const interactiveRoots = [cat.root];
   let visible = true;
+  let nextBubbleIn = 12 + Math.random() * 8;
+  let lastPetAt = 0;
 
   function setVisible(isVisible) {
     visible = Boolean(isVisible);
-    for (const c of companions) {
-      c.avatar.root.visible = visible;
-    }
+    cat.root.visible = visible;
+  }
+
+  function greetCompanion(id) {
+    if (!visible || id !== catId) return false;
+    const now = performance.now();
+    if (now - lastPetAt < 750) return false;
+    lastPetAt = now;
+
+    cat.triggerHappy();
+    const reply = CAT_PET_REPLIES[Math.floor(Math.random() * CAT_PET_REPLIES.length)];
+    onShowBubble(catId, reply, 3600);
+    return true;
   }
 
   function update(dt, elapsed) {
     if (!visible) return;
-    for (const c of companions) {
-      if (c.isPuffing) {
-        c.puffTimer -= dt;
-        if (c.puffTimer <= 0) {
-          c.isPuffing = false;
-          c.nextActionIn = 5.5 + Math.random() * 6.5;
-          if (c.item === 'cigarette') {
-            c.avatar.triggerExhaleTilt();
-            c.avatar.getMouthWorldPos(tmpPos);
-            smokeSystem.emitExhaleCloud(tmpPos, new THREE.Vector3(0.05, 0.35, -1), 0.72);
-          }
-        }
-      } else {
-        c.nextActionIn -= dt;
-        if (c.nextActionIn <= 0) {
-          c.isPuffing = true;
-          c.puffTimer = c.item === 'cigarette' ? 1.8 + Math.random() * 1.1 : 1.4 + Math.random() * 0.7;
-        }
-      }
+    cat.update(dt, elapsed);
 
-      c.wispTimer -= dt;
-      if (c.wispTimer <= 0) {
-        if (c.item === 'cigarette') {
-          c.avatar.getEmberWorldPos(tmpPos);
-          smokeSystem.emitIdleWisp(tmpPos);
-          c.wispTimer = c.isPuffing ? 0.24 : 0.52 + Math.random() * 0.25;
-        } else {
-          c.avatar.getMugTopWorldPos(tmpPos);
-          smokeSystem.emitSteam(tmpPos);
-          c.wispTimer = 0.7 + Math.random() * 0.35;
-        }
-      }
-
-      c.nextBubbleIn -= dt;
-      if (c.nextBubbleIn <= 0) {
-        const pool =
-          c.item === 'coffee'
-            ? QUIET_BUBBLES.filter((m) => !m.includes('개비'))
-            : QUIET_BUBBLES.filter((m) => !m.includes('커피'));
-        const text = pool[Math.floor(Math.random() * pool.length)];
-        onShowBubble(c.id, text, 4200);
-        c.nextBubbleIn = 15 + Math.random() * 14;
-      }
-
-      c.avatar.update(dt, elapsed, c.isPuffing);
+    nextBubbleIn -= dt;
+    if (nextBubbleIn <= 0) {
+      const msg = CAT_IDLE_BUBBLES[Math.floor(Math.random() * CAT_IDLE_BUBBLES.length)];
+      onShowBubble(catId, msg, 4000);
+      nextBubbleIn = 22 + Math.random() * 16;
     }
   }
 
   function getBubbleAnchor(id, target = new THREE.Vector3()) {
-    const found = companions.find((c) => c.id === id);
-    return found ? found.avatar.getHeadTopWorldPos(target) : null;
+    if (!visible || id !== catId) return null;
+    return cat.getHeadTopWorldPos(target);
   }
 
   return {
-    companions,
     interactiveRoots,
     greetCompanion,
     setVisible,
     isVisible: () => visible,
     update,
     getBubbleAnchor,
-    getCount: () => (visible ? companions.length : 0),
+    getCount: () => (visible ? 1 : 0),
   };
 }

@@ -4,7 +4,30 @@ export const PALETTE = [
   { id: 'sky', label: '스카이 블루', hex: '#84b7df' },
   { id: 'butter', label: '버터 옐로우', hex: '#ebd07e' },
   { id: 'lavender', label: '라벤더', hex: '#b39ddb' },
+  { id: 'peach', label: '피치 오렌지', hex: '#f2a97e' },
+  { id: 'mint', label: '민트 크림', hex: '#87cfc5' },
   { id: 'charcoal', label: '차콜', hex: '#5b6376' },
+];
+
+export const PANTS_PALETTE = [
+  { id: 'denim', label: '데님 네이비', hex: '#455168' },
+  { id: 'black', label: '차콜 블랙', hex: '#343844' },
+  { id: 'beige', label: '베이지 치노', hex: '#bfa98e' },
+  { id: 'olive', label: '올리브 카키', hex: '#64705c' },
+  { id: 'gray', label: '라이트 그레이', hex: '#8d93a1' },
+];
+
+const RANDOM_NICKNAMES = [
+  '노을손님',
+  '바람산책',
+  '별빛휴식',
+  '구름멍',
+  '새벽커피',
+  '달빛옥상',
+  '한강바람',
+  '잔잔한밤',
+  '하늘구경',
+  '느린호흡',
 ];
 
 export const PUFFS_PER_CIG = 8;
@@ -34,55 +57,72 @@ export const HEALTH_MILESTONES = [
   { id: 'm14d', hours: 24 * 14, title: '2주', desc: '혈액순환과 폐 기능이 눈에 띄게 개선됩니다' },
 ];
 
-const STORAGE_KEY = 'rooftop_5min_state_v2';
+const STORAGE_KEY = 'rooftop_5min_state_v3';
 
-const DEFAULT_STATE = {
-  mood: 'sunset', // 'sunset' | 'night' | 'rainy' | 'ocean' | 'snow'
-  cameraMode: 'third', // 'third' | 'first'
-  avatar: {
-    hoodieColor: '#84b7df',
-    hatType: 'cap', // 'cap' | 'beanie' | 'none'
-    hatColor: '#7eb2db',
-    item: 'cigarette', // 'cigarette' | 'coffee'
-    accessory: 'none', // 'none' | 'headphones' | 'sunglasses' | 'catEars'
-  },
-  stats: {
-    resistedCigarettes: 0,
-    totalPuffs: 0,
-    currentCigPuffs: 0,
-    showStats: true,
-    quitStartDate: '',
-    dailyCigs: 10,
-    previewAllUnlocks: false,
-  },
-  audio: {
-    muted: false,
-    ambientVolume: 0.65,
-    sfxVolume: 0.8,
-    bgmEnabled: false,
-    bgmVolume: 0.45,
-  },
-  profile: {
-    nickname: '익명의 동행',
-    showAiCompanions: true,
-  },
-};
+function pick(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function createInitialState() {
+  const topColor = pick(PALETTE).hex;
+  const hatChoices = ['cap', 'beanie', 'none'];
+  const outfitChoices = ['hoodie', 'scarf', 'jacket'];
+  return {
+    mood: 'sunset',
+    cameraMode: 'third',
+    avatar: {
+      outfitType: pick(outfitChoices), // 'hoodie' | 'scarf' | 'jacket'
+      hoodieColor: topColor,
+      pantsColor: pick(PANTS_PALETTE).hex,
+      hatType: pick(hatChoices), // 'cap' | 'beanie' | 'none'
+      hatColor: pick(PALETTE).hex,
+      item: 'cigarette',
+      accessory: 'none',
+    },
+    stats: {
+      resistedCigarettes: 0,
+      totalPuffs: 0,
+      currentCigPuffs: 0,
+      showStats: true,
+      quitStartDate: '',
+      dailyCigs: 10,
+      previewAllUnlocks: false,
+    },
+    audio: {
+      muted: false,
+      ambientVolume: 0.65,
+      sfxVolume: 0.8,
+      bgmEnabled: false,
+      bgmVolume: 0.45,
+    },
+    profile: {
+      nickname: pick(RANDOM_NICKNAMES),
+      showAiCompanions: true,
+    },
+  };
+}
 
 function loadSavedState() {
+  const fresh = createInitialState();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('rooftop_5min_state_v1');
-    if (!raw) return structuredClone(DEFAULT_STATE);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('rooftop_5min_state_v2');
+    if (!raw) return fresh;
     const parsed = JSON.parse(raw);
+    const mergedProfile = { ...fresh.profile, ...(parsed.profile || {}) };
+    // Upgrade old generic default nickname to a distinct random one
+    if (!mergedProfile.nickname || mergedProfile.nickname === '익명의 동행') {
+      mergedProfile.nickname = fresh.profile.nickname;
+    }
     return {
-      ...DEFAULT_STATE,
+      ...fresh,
       ...parsed,
-      avatar: { ...DEFAULT_STATE.avatar, ...(parsed.avatar || {}) },
-      stats: { ...DEFAULT_STATE.stats, ...(parsed.stats || {}) },
-      audio: { ...DEFAULT_STATE.audio, ...(parsed.audio || {}) },
-      profile: { ...DEFAULT_STATE.profile, ...(parsed.profile || {}) },
+      avatar: { ...fresh.avatar, ...(parsed.avatar || {}) },
+      stats: { ...fresh.stats, ...(parsed.stats || {}) },
+      audio: { ...fresh.audio, ...(parsed.audio || {}) },
+      profile: mergedProfile,
     };
   } catch {
-    return structuredClone(DEFAULT_STATE);
+    return fresh;
   }
 }
 
