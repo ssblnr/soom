@@ -1,18 +1,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const SPECIES_COLORS = {
-  bear: { fur: '#d9a474', muzzle: '#f5dfc8', innerEar: '#c2885c', nose: '#3b2b24' },
-  cat: { fur: '#ebb176', muzzle: '#faecd9', innerEar: '#f3acb6', nose: '#e88b96' },
-  bunny: { fur: '#f4f0eb', muzzle: '#ffffff', innerEar: '#f5b8c5', nose: '#ee8f9f' },
-  shiba: { fur: '#dfa15c', muzzle: '#faf1e1', innerEar: '#c98849', nose: '#2d2522' },
-  duck: { fur: '#f7dc79', muzzle: '#f79c4c', innerEar: '#f7dc79', nose: '#f79c4c' },
-  ghost: { fur: '#f3f6ff', muzzle: '#ffffff', innerEar: '#e3eaff', nose: '#2d2b38' },
-};
-
-function darkenHex(hex, amount = 0.1) {
+function darkenHex(hex, amount = 0.14) {
   const c = new THREE.Color(hex);
-  c.offsetHSL(0, 0.03, -amount);
+  c.offsetHSL(0, 0.02, -amount);
   return c;
 }
 
@@ -22,479 +13,302 @@ function normalizeItem(id) {
 }
 
 /**
- * Adorable Stylized 3D Mascot Avatar (Bear, Cat, Bunny, Shiba, Duck, Ghost)
- * with bouncy species ears/tails, cozy oversized outfits, and 6 item skills!
+ * Original Clean Minimalist Block-Toy Human Avatar (matching the concept art),
+ * upgraded with walk animation, 3 outfits, 6 item skills, and fixed smoking orientation.
  */
 export function createBlockyAvatar(config) {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const vinyl = (color, roughness = 0.56, metalness = 0.02) =>
-    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const matte = (color, roughness = 0.68) =>
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness,
+      metalness: 0.02,
+    });
 
-  const initialSpecies = SPECIES_COLORS[config.species] ? config.species : 'bear';
-  const spPalette = SPECIES_COLORS[initialSpecies];
+  const hoodieMat = matte(config.hoodieColor || '#84b7df', 0.72);
+  const hoodieShadowMat = matte(darkenHex(config.hoodieColor || '#84b7df', 0.08), 0.75);
+  const sleeveMat = matte(config.hoodieColor || '#84b7df', 0.72);
+  const scarfMat = matte('#f4ede3', 0.8);
+  const hatMat = matte(config.hatColor || config.hoodieColor || '#7eb2db', 0.7);
+  const skinMat = matte('#f2caa8', 0.65);
+  const pantsMat = matte(config.pantsColor || '#455168', 0.78);
+  const soleMat = matte('#f5f3ef', 0.7);
+  const hairMat = matte('#483c38', 0.78);
 
-  const furMat = vinyl(spPalette.fur, 0.62);
-  const muzzleMat = vinyl(spPalette.muzzle, 0.64);
-  const innerEarMat = vinyl(spPalette.innerEar, 0.68);
-  const noseMat = vinyl(spPalette.nose, 0.35);
-  const hoodieMat = vinyl(config.hoodieColor || '#84b7df', 0.62);
-  const hoodieShadowMat = vinyl(darkenHex(config.hoodieColor || '#84b7df', 0.09), 0.66);
-  const sleeveMat = vinyl(config.hoodieColor || '#84b7df', 0.62);
-  const cuffMat = vinyl('#f3efe8', 0.68);
-  const scarfMat = vinyl('#f4ece0', 0.72);
-  const hatMat = vinyl(config.hatColor || config.hoodieColor || '#7eb2db', 0.6);
-  const blushMat = vinyl('#f49a9e', 0.65);
-  const pantsMat = vinyl(config.pantsColor || '#455168', 0.7);
-  const soleMat = vinyl('#f8f6f2', 0.6);
-  const eyeMat = vinyl('#211e2b', 0.18, 0.08);
-  const shineMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-
-  // --- Standard Mascot Lower Body (Legs + Sneakers) ---
-  const legsGroup = new THREE.Group();
-  bodyGroup.add(legsGroup);
+  // --- Original Chunky Blocky Legs & Sneakers (articulated for walk cycle) ---
+  const legGeo = new RoundedBoxGeometry(0.24, 0.42, 0.25, 3, 0.06);
+  const shoeGeo = new RoundedBoxGeometry(0.25, 0.11, 0.33, 3, 0.04);
+  const soleGeo = new RoundedBoxGeometry(0.265, 0.045, 0.345, 2, 0.02);
 
   const legPivots = [];
-  const legGeo = new THREE.CapsuleGeometry(0.115, 0.18, 8, 14);
-  const shoeUpperGeo = new RoundedBoxGeometry(0.24, 0.11, 0.33, 4, 0.05);
-  const soleGeo = new RoundedBoxGeometry(0.255, 0.05, 0.35, 3, 0.025);
-  const toeCapGeo = new THREE.SphereGeometry(0.102, 12, 10);
-
   for (const side of [-1, 1]) {
     const legPivot = new THREE.Group();
-    legPivot.position.set(side * 0.15, 0.48, 0);
-    legsGroup.add(legPivot);
+    legPivot.position.set(side * 0.155, 0.52, 0);
+    bodyGroup.add(legPivot);
 
     const leg = new THREE.Mesh(legGeo, pantsMat);
-    leg.position.set(0, -0.18, 0);
+    leg.position.set(0, -0.2, 0);
     leg.castShadow = true;
     leg.receiveShadow = true;
     legPivot.add(leg);
 
-    const shoe = new THREE.Mesh(shoeUpperGeo, hoodieMat);
-    shoe.position.set(0, -0.39, -0.045);
+    const shoe = new THREE.Mesh(shoeGeo, hoodieMat);
+    shoe.position.set(0, -0.43, -0.04);
     shoe.castShadow = true;
     legPivot.add(shoe);
 
-    const toeCap = new THREE.Mesh(toeCapGeo, soleMat);
-    toeCap.scale.set(1.02, 0.52, 0.75);
-    toeCap.position.set(0, -0.4, -0.165);
-    legPivot.add(toeCap);
-
     const sole = new THREE.Mesh(soleGeo, soleMat);
-    sole.position.set(0, -0.45, -0.045);
+    sole.position.set(0, -0.495, -0.04);
     sole.castShadow = true;
     legPivot.add(sole);
 
     legPivots.push(legPivot);
   }
 
-  // --- Ghost Floating Cloak Skirt (visible only when species === 'ghost') ---
-  const ghostSkirtGroup = new THREE.Group();
-  const ghostMat = new THREE.MeshStandardMaterial({
-    color: '#f3f6ff',
-    emissive: new THREE.Color('#9ab6ff'),
-    emissiveIntensity: 0.22,
-    roughness: 0.48,
-    transparent: true,
-    opacity: 0.94,
-  });
-  const ghostBody = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.84, 22), ghostMat);
-  ghostBody.position.set(0, 0.64, 0);
-  ghostBody.castShadow = true;
-  ghostSkirtGroup.add(ghostBody);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const scallop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), ghostMat);
-    scallop.position.set(Math.cos(a) * 0.29, 0.22, Math.sin(a) * 0.29);
-    ghostSkirtGroup.add(scallop);
-  }
-  ghostSkirtGroup.visible = false;
-  bodyGroup.add(ghostSkirtGroup);
-
-  // --- Cozy Chubby Mascot Torso & Outfits ---
-  const clothingGroup = new THREE.Group();
-  bodyGroup.add(clothingGroup);
-
-  const torso = new THREE.Mesh(new RoundedBoxGeometry(0.66, 0.56, 0.48, 5, 0.19), hoodieMat);
-  torso.position.set(0, 0.74, 0);
+  // --- Original Chunky Hoodie Torso + Outfit Styles ---
+  const torso = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.62, 0.46, 4, 0.14), hoodieMat);
+  torso.position.set(0, 0.78, 0);
   torso.castShadow = true;
   torso.receiveShadow = true;
-  clothingGroup.add(torso);
+  bodyGroup.add(torso);
 
-  const lowerHem = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.1, 0.49, 4, 0.05), hoodieShadowMat);
-  lowerHem.position.set(0, 0.5, 0);
-  clothingGroup.add(lowerHem);
-
-  const pocket = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.16, 0.08, 3, 0.035), hoodieShadowMat);
-  pocket.position.set(0, 0.63, -0.22);
-  clothingGroup.add(pocket);
-
-  // Outfit 1: Plump Hood
+  // Outfit 1: Original Sculpted Hood resting on upper back (+Z)
   const hoodStyleGroup = new THREE.Group();
-  const hoodBack = new THREE.Mesh(new RoundedBoxGeometry(0.54, 0.23, 0.24, 5, 0.11), hoodieShadowMat);
-  hoodBack.position.set(0, 0.94, 0.21);
+  const hoodBack = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.24, 0.24, 4, 0.1), hoodieShadowMat);
+  hoodBack.position.set(0, 1.02, 0.2);
   hoodBack.rotation.x = 0.28;
   hoodBack.castShadow = true;
-  const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.065, 10, 22), hoodieMat);
-  hoodCollar.rotation.x = Math.PI / 2;
-  hoodCollar.position.set(0, 1.01, 0.02);
-  hoodStyleGroup.add(hoodBack, hoodCollar);
-  clothingGroup.add(hoodStyleGroup);
+  const hoodLip = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.12, 0.16, 3, 0.05), hoodieMat);
+  hoodLip.position.set(0, 1.1, 0.13);
+  hoodLip.rotation.x = -0.15;
+  hoodStyleGroup.add(hoodBack, hoodLip);
+  bodyGroup.add(hoodStyleGroup);
 
   // Outfit 2: Cozy Scarf
   const scarfStyleGroup = new THREE.Group();
-  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.085, 12, 24), scarfMat);
+  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.085, 10, 22), scarfMat);
   scarfRing.rotation.x = Math.PI / 2;
-  scarfRing.position.set(0, 1.02, 0.01);
+  scarfRing.position.set(0, 1.09, 0.01);
   scarfRing.castShadow = true;
-  const scarfTail = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.34, 0.09, 4, 0.045), scarfMat);
-  scarfTail.position.set(0.11, 0.83, 0.25);
-  scarfTail.rotation.set(0.14, 0, -0.1);
+  const scarfTail = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.34, 0.09, 3, 0.04), scarfMat);
+  scarfTail.position.set(0.11, 0.89, 0.24);
+  scarfTail.rotation.set(0.12, 0, -0.12);
   scarfTail.castShadow = true;
   scarfStyleGroup.add(scarfRing, scarfTail);
   scarfStyleGroup.visible = false;
-  clothingGroup.add(scarfStyleGroup);
+  bodyGroup.add(scarfStyleGroup);
 
   // Outfit 3: Varsity Jacket
   const jacketStyleGroup = new THREE.Group();
-  const collarTrim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.045, 10, 22), cuffMat);
+  const collarTrim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 8, 20), soleMat);
   collarTrim.rotation.x = Math.PI / 2;
-  collarTrim.position.set(0, 1.02, 0);
-  const hemTrim = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.085, 0.5, 3, 0.04), cuffMat);
-  hemTrim.position.set(0, 0.5, 0);
+  collarTrim.position.set(0, 1.09, 0);
+  const hemTrim = new THREE.Mesh(new RoundedBoxGeometry(0.69, 0.08, 0.47, 3, 0.03), soleMat);
+  hemTrim.position.set(0, 0.51, 0);
   jacketStyleGroup.add(collarTrim, hemTrim);
   jacketStyleGroup.visible = false;
-  clothingGroup.add(jacketStyleGroup);
+  bodyGroup.add(jacketStyleGroup);
 
-  // --- Species Animated Tails (on lower back +Z — huge charm in 3rd-person back view!) ---
-  const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, 0.52, 0.25);
-  bodyGroup.add(tailPivot);
-
-  // Round pom tail (Bear / Bunny)
-  const roundTail = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), furMat);
-  roundTail.position.set(0, 0.02, 0.05);
-  roundTail.castShadow = true;
-  tailPivot.add(roundTail);
-
-  // Long curved cat tail
-  const catTailGroup = new THREE.Group();
-  const ct1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.22, 6, 12), furMat);
-  ct1.position.set(0, 0.07, 0.12);
-  ct1.rotation.x = 0.82;
-  ct1.castShadow = true;
-  const ct2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.16, 6, 12), muzzleMat);
-  ct2.position.set(0, 0.21, 0.22);
-  ct2.rotation.x = 0.2;
-  catTailGroup.add(ct1, ct2);
-  tailPivot.add(catTailGroup);
-
-  // Curled fluffy Shiba tail
-  const shibaTail = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.055, 10, 18, Math.PI * 1.4), furMat);
-  shibaTail.position.set(0, 0.12, 0.08);
-  shibaTail.rotation.set(0.2, Math.PI / 2, 0.5);
-  shibaTail.castShadow = true;
-  tailPivot.add(shibaTail);
-
-  // Cheeky Duck tail feathers
-  const duckTail = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 10), furMat);
-  duckTail.position.set(0, 0.06, 0.08);
-  duckTail.rotation.x = 1.05;
-  tailPivot.add(duckTail);
-
-  // --- Adorable Chubby Mascot Head ---
+  // --- Original Clean Minimalist Blocky Head ---
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 1.05, 0);
+  headPivot.position.set(0, 1.14, 0);
   bodyGroup.add(headPivot);
 
-  // Soft plush rounded mascot head (big, round, lovable!)
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 20), furMat);
-  head.scale.set(1.08, 0.94, 0.98);
-  head.position.y = 0.3;
+  const head = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.52, 0.52, 4, 0.16), skinMat);
+  head.position.y = 0.24;
   head.castShadow = true;
   head.receiveShadow = true;
   headPivot.add(head);
 
-  // Cute glossy eyes + shine + blush cheeks (-Z front)
+  const earGeo = new THREE.SphereGeometry(0.065, 10, 10);
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 12), eyeMat);
-    eye.scale.set(0.88, 1.12, 0.65);
-    eye.position.set(side * 0.13, 0.31, -0.305);
+    const ear = new THREE.Mesh(earGeo, skinMat);
+    ear.position.set(side * 0.28, 0.22, 0.02);
+    headPivot.add(ear);
+  }
+
+  // Minimal simple dot eyes on front (-Z)
+  const eyeMat = matte('#2a2835', 0.4);
+  const eyeGeo = new THREE.SphereGeometry(0.036, 10, 10);
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(side * 0.11, 0.24, -0.255);
     headPivot.add(eye);
-
-    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), shineMat);
-    shine.position.set(side * 0.13 - 0.012, 0.326, -0.328);
-    headPivot.add(shine);
-
-    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), blushMat);
-    blush.scale.set(1.3, 0.62, 0.35);
-    blush.position.set(side * 0.205, 0.245, -0.285);
-    headPivot.add(blush);
   }
 
-  // --- Species Snouts / Bills (Front -Z) ---
-  const mammalMuzzleGroup = new THREE.Group();
-  const muzzleOval = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 14), muzzleMat);
-  muzzleOval.scale.set(1.25, 0.82, 0.72);
-  muzzleOval.position.set(0, 0.225, -0.31);
-  const buttonNose = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), noseMat);
-  buttonNose.scale.set(1.2, 0.85, 0.75);
-  buttonNose.position.set(0, 0.255, -0.382);
-  mammalMuzzleGroup.add(muzzleOval, buttonNose);
-  headPivot.add(mammalMuzzleGroup);
-
-  const duckBillGroup = new THREE.Group();
-  const bill = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.085, 0.16, 4, 0.04), muzzleMat);
-  bill.position.set(0, 0.225, -0.355);
-  bill.castShadow = true;
-  duckBillGroup.add(bill);
-  headPivot.add(duckBillGroup);
-
-  // --- Species Ears (Animated gently!) ---
-  const earsPivot = new THREE.Group();
-  headPivot.add(earsPivot);
-
-  // 1. Bear Round Ears
-  const bearEarsGroup = new THREE.Group();
-  for (const side of [-1, 1]) {
-    const outer = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), furMat);
-    outer.scale.set(1, 1, 0.65);
-    outer.position.set(side * 0.255, 0.565, 0.0);
-    outer.castShadow = true;
-    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), innerEarMat);
-    inner.scale.set(1, 1, 0.55);
-    inner.position.set(side * 0.255, 0.56, -0.042);
-    bearEarsGroup.add(outer, inner);
-  }
-  earsPivot.add(bearEarsGroup);
-
-  // 2. Cat Pointy Ears
-  const catEarsSpeciesGroup = new THREE.Group();
-  for (const side of [-1, 1]) {
-    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.22, 4), furMat);
-    outer.position.set(side * 0.215, 0.6, 0.01);
-    outer.rotation.set(0, Math.PI / 4, -side * 0.24);
-    outer.castShadow = true;
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.13, 4), innerEarMat);
-    inner.position.set(side * 0.215, 0.59, -0.02);
-    inner.rotation.set(0, Math.PI / 4, -side * 0.24);
-    catEarsSpeciesGroup.add(outer, inner);
-  }
-  earsPivot.add(catEarsSpeciesGroup);
-
-  // 3. Tall Bouncy Bunny Ears!
-  const bunnyEarsGroup = new THREE.Group();
-  const bunnyEarPivots = [];
-  for (const side of [-1, 1]) {
-    const ep = new THREE.Group();
-    ep.position.set(side * 0.14, 0.58, 0.02);
-    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.28, 8, 14), furMat);
-    ear.scale.set(1.0, 1.0, 0.65);
-    ear.position.set(0, 0.18, 0);
-    ear.rotation.z = -side * 0.14;
-    ear.castShadow = true;
-    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.2, 6, 10), innerEarMat);
-    inner.scale.set(1.0, 1.0, 0.5);
-    inner.position.set(0, 0.17, -0.03);
-    inner.rotation.z = -side * 0.14;
-    ep.add(ear, inner);
-    bunnyEarsGroup.add(ep);
-    bunnyEarPivots.push(ep);
-  }
-  earsPivot.add(bunnyEarsGroup);
-
-  // 4. Shiba Dog Ears + Fluffy Cheeks
-  const shibaEarsGroup = new THREE.Group();
-  for (const side of [-1, 1]) {
-    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.2, 4), furMat);
-    outer.position.set(side * 0.23, 0.585, 0.02);
-    outer.rotation.set(0.12, Math.PI / 4, -side * 0.34);
-    outer.castShadow = true;
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 4), muzzleMat);
-    inner.position.set(side * 0.23, 0.575, -0.015);
-    inner.rotation.set(0.12, Math.PI / 4, -side * 0.34);
-    shibaEarsGroup.add(outer, inner);
-  }
-  earsPivot.add(shibaEarsGroup);
-
-  // 5. Duck Cute Feather Tuft on top of head
-  const duckTuftGroup = new THREE.Group();
-  const tuft1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.1, 6, 10), furMat);
-  tuft1.position.set(-0.02, 0.64, 0.0);
-  tuft1.rotation.z = 0.25;
-  const tuft2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.08, 6, 10), furMat);
-  tuft2.position.set(0.05, 0.62, 0.02);
-  tuft2.rotation.z = -0.35;
-  duckTuftGroup.add(tuft1, tuft2);
-  earsPivot.add(duckTuftGroup);
-
-  // --- Hats (sit snugly on top of the mascot head!) ---
+  // --- Original Hats ---
   const capGroup = new THREE.Group();
   const capDome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.285, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    new THREE.SphereGeometry(0.315, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
     hatMat
   );
-  capDome.position.set(0, 0.42, 0);
-  capDome.scale.set(1.06, 0.82, 1.02);
+  capDome.position.set(0, 0.32, 0);
+  capDome.scale.set(1.02, 0.92, 1.02);
   capDome.castShadow = true;
-  const capBrim = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.042, 0.24, 4, 0.02), hatMat);
-  capBrim.position.set(0, 0.41, 0.29);
+  capGroup.add(capDome);
+
+  const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.315, 0.07, 18), hatMat);
+  capBand.position.set(0, 0.31, 0);
+  capGroup.add(capBand);
+
+  const capBrim = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.045, 0.26, 3, 0.02), hatMat);
+  capBrim.position.set(0, 0.295, 0.32);
   capBrim.rotation.x = 0.08;
   capBrim.castShadow = true;
-  const capBtn = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), hatMat);
-  capBtn.position.set(0, 0.66, 0);
-  capGroup.add(capDome, capBrim, capBtn);
+  capGroup.add(capBrim);
+
+  const capBtn = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 10), hatMat);
+  capBtn.position.set(0, 0.61, 0);
+  capGroup.add(capBtn);
   headPivot.add(capGroup);
 
   const beanieGroup = new THREE.Group();
   const beanieDome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.295, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.54),
+    new THREE.SphereGeometry(0.32, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.6),
     hatMat
   );
-  beanieDome.position.set(0, 0.42, 0);
-  beanieDome.scale.set(1.05, 0.96, 1.02);
+  beanieDome.position.set(0, 0.33, 0);
+  beanieDome.scale.set(1.01, 1.06, 1.01);
   beanieDome.castShadow = true;
-  const beanieCuff = new THREE.Mesh(new THREE.TorusGeometry(0.275, 0.068, 12, 24), hatMat);
+  beanieGroup.add(beanieDome);
+
+  const beanieCuff = new THREE.Mesh(new THREE.TorusGeometry(0.285, 0.072, 12, 24), hatMat);
   beanieCuff.rotation.x = Math.PI / 2;
-  beanieCuff.position.set(0, 0.42, 0);
+  beanieCuff.position.set(0, 0.32, 0);
   beanieCuff.castShadow = true;
-  const beaniePom = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), cuffMat);
-  beaniePom.position.set(0, 0.72, 0);
-  beanieGroup.add(beanieDome, beanieCuff, beaniePom);
+  beanieGroup.add(beanieCuff);
   headPivot.add(beanieGroup);
+
+  const hairGroup = new THREE.Group();
+  const hairTop = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.22, 0.55, 4, 0.1), hairMat);
+  hairTop.position.set(0, 0.44, 0.01);
+  hairTop.castShadow = true;
+  const hairBack = new THREE.Mesh(new RoundedBoxGeometry(0.57, 0.3, 0.16, 3, 0.07), hairMat);
+  hairBack.position.set(0, 0.3, 0.21);
+  hairGroup.add(hairTop, hairBack);
+  headPivot.add(hairGroup);
 
   // --- Unlockable 3D Accessories ---
   const headphonesGroup = new THREE.Group();
-  const hpBandMat = vinyl('#353946', 0.42);
-  const hpPadMat = vinyl('#e8997a', 0.52);
+  const hpBandMat = matte('#353946', 0.45);
+  const hpPadMat = matte('#e8997a', 0.55);
   const hpBand = new THREE.Mesh(
-    new THREE.TorusGeometry(0.375, 0.032, 10, 26, Math.PI * 1.05),
+    new THREE.TorusGeometry(0.335, 0.032, 10, 24, Math.PI * 1.05),
     hpBandMat
   );
-  hpBand.position.set(0, 0.33, 0.01);
+  hpBand.position.set(0, 0.28, 0.01);
   hpBand.rotation.z = -0.08;
   headphonesGroup.add(hpBand);
   for (const side of [-1, 1]) {
     const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.085, 16), hpBandMat);
     cup.rotation.z = Math.PI / 2;
-    cup.position.set(side * 0.37, 0.28, 0.01);
+    cup.position.set(side * 0.33, 0.23, 0.01);
     cup.castShadow = true;
     const accent = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.092, 14), hpPadMat);
     accent.rotation.z = Math.PI / 2;
-    accent.position.set(side * 0.37, 0.28, 0.01);
+    accent.position.set(side * 0.33, 0.23, 0.01);
     headphonesGroup.add(cup, accent);
   }
   headphonesGroup.visible = false;
   headPivot.add(headphonesGroup);
 
   const sunglassesGroup = new THREE.Group();
-  const sgMat = vinyl('#1c1f29', 0.2, 0.15);
-  const sgLeft = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.11, 0.04, 3, 0.02), sgMat);
-  sgLeft.position.set(-0.135, 0.31, -0.335);
-  const sgRight = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.11, 0.04, 3, 0.02), sgMat);
-  sgRight.position.set(0.135, 0.31, -0.335);
+  const sgMat = matte('#1f222d', 0.25);
+  const sgLeft = new THREE.Mesh(new RoundedBoxGeometry(0.19, 0.11, 0.04, 2, 0.02), sgMat);
+  sgLeft.position.set(-0.125, 0.245, -0.275);
+  const sgRight = new THREE.Mesh(new RoundedBoxGeometry(0.19, 0.11, 0.04, 2, 0.02), sgMat);
+  sgRight.position.set(0.125, 0.245, -0.275);
   const sgBridge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.032, 0.035), sgMat);
-  sgBridge.position.set(0, 0.32, -0.335);
+  sgBridge.position.set(0, 0.255, -0.275);
   sunglassesGroup.add(sgLeft, sgRight, sgBridge);
   for (const side of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.032, 0.35), sgMat);
-    arm.position.set(side * 0.335, 0.32, -0.14);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.032, 0.32), sgMat);
+    arm.position.set(side * 0.285, 0.255, -0.12);
     sunglassesGroup.add(arm);
   }
   sunglassesGroup.visible = false;
   headPivot.add(sunglassesGroup);
 
-  // Unlockable Cat-Ears Headband Accessory (golden crown/ears accent!)
-  const catEarsAccGroup = new THREE.Group();
-  const crownMat = vinyl('#f5cf64', 0.32, 0.35);
-  const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.1, 8), crownMat);
-  crownBase.position.set(0, 0.67, 0);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.085, 4), crownMat);
-    tip.position.set(Math.cos(a) * 0.11, 0.74, Math.sin(a) * 0.11);
-    catEarsAccGroup.add(tip);
+  const catEarsGroup = new THREE.Group();
+  const innerEarMat = matte('#f4b6c2', 0.7);
+  for (const side of [-1, 1]) {
+    const earOuter = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.2, 4), hoodieMat);
+    earOuter.position.set(side * 0.2, 0.62, 0.02);
+    earOuter.rotation.set(0, Math.PI / 4, -side * 0.22);
+    earOuter.castShadow = true;
+    const earInner = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 4), innerEarMat);
+    earInner.position.set(side * 0.2, 0.61, 0.04);
+    earInner.rotation.set(0, Math.PI / 4, -side * 0.22);
+    catEarsGroup.add(earOuter, earInner);
   }
-  catEarsAccGroup.add(crownBase);
-  catEarsAccGroup.visible = false;
-  headPivot.add(catEarsAccGroup);
+  catEarsGroup.visible = false;
+  headPivot.add(catEarsGroup);
 
-  // --- Seamless Chubby Mascot Arms (Rounded Paws!) ---
+  // --- Original Blocky Left Arm ---
   const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.33, 0.9, 0.0);
+  leftArmPivot.position.set(-0.37, 0.96, 0.0);
   bodyGroup.add(leftArmPivot);
 
-  const shoulderGeo = new THREE.SphereGeometry(0.115, 14, 12);
-  const leftShoulder = new THREE.Mesh(shoulderGeo, sleeveMat);
-  leftShoulder.castShadow = true;
-  leftArmPivot.add(leftShoulder);
-
-  const leftSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.22, 8, 14), sleeveMat);
-  leftSleeve.position.set(-0.02, -0.13, -0.12);
-  leftSleeve.rotation.set(0.68, 0, 0.12);
+  const leftSleeve = new THREE.Mesh(new RoundedBoxGeometry(0.19, 0.42, 0.2, 3, 0.07), sleeveMat);
+  leftSleeve.position.set(-0.02, -0.14, -0.14);
+  leftSleeve.rotation.set(0.72, 0, 0.12);
   leftSleeve.castShadow = true;
   leftArmPivot.add(leftSleeve);
 
-  const leftPaw = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 12), furMat);
-  leftPaw.position.set(-0.04, -0.25, -0.25);
-  leftPaw.castShadow = true;
-  leftArmPivot.add(leftPaw);
+  const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 12), skinMat);
+  leftHand.position.set(-0.04, -0.28, -0.28);
+  leftHand.castShadow = true;
+  leftArmPivot.add(leftHand);
 
+  // --- Original Blocky Right Arm ---
   const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.33, 0.9, 0.0);
+  rightArmPivot.position.set(0.37, 0.96, 0.0);
   bodyGroup.add(rightArmPivot);
 
-  const rightShoulder = new THREE.Mesh(shoulderGeo, sleeveMat);
-  rightShoulder.castShadow = true;
-  rightArmPivot.add(rightShoulder);
-
-  const rightUpper = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.16, 8, 14), sleeveMat);
-  rightUpper.position.set(0.05, -0.1, -0.06);
-  rightUpper.rotation.set(0.42, 0, -0.24);
+  const rightUpper = new THREE.Mesh(new RoundedBoxGeometry(0.19, 0.34, 0.2, 3, 0.07), sleeveMat);
+  rightUpper.position.set(0.04, -0.12, -0.06);
+  rightUpper.rotation.set(0.4, 0, -0.26);
   rightUpper.castShadow = true;
   rightArmPivot.add(rightUpper);
 
   const forearmPivot = new THREE.Group();
-  forearmPivot.position.set(0.1, -0.19, -0.12);
+  forearmPivot.position.set(0.11, -0.22, -0.14);
   rightArmPivot.add(forearmPivot);
 
-  const elbowSphere = new THREE.Mesh(new THREE.SphereGeometry(0.092, 12, 12), sleeveMat);
-  forearmPivot.add(elbowSphere);
-
-  const rightForearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.15, 8, 14), sleeveMat);
-  rightForearm.position.set(0.0, 0.08, -0.06);
-  rightForearm.rotation.x = -0.52;
+  const rightForearm = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.28, 0.18, 3, 0.06), sleeveMat);
+  rightForearm.position.set(0.01, 0.1, -0.06);
+  rightForearm.rotation.x = -0.45;
   rightForearm.castShadow = true;
   forearmPivot.add(rightForearm);
 
-  const rightPaw = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 12), furMat);
-  rightPaw.position.set(0.0, 0.2, -0.14);
-  rightPaw.castShadow = true;
-  forearmPivot.add(rightPaw);
+  const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 12), skinMat);
+  rightHand.position.set(0.01, 0.24, -0.13);
+  rightHand.castShadow = true;
+  forearmPivot.add(rightHand);
 
   // =========================================================================
   // 6 HELD ITEM SKILLS
   // =========================================================================
   const itemMount = new THREE.Group();
-  itemMount.position.set(0.0, 0.23, -0.15);
+  itemMount.position.set(0.01, 0.25, -0.15);
   forearmPivot.add(itemMount);
 
-  // 1 & 2. Stick Cigarette (Classic & Menthol)
+  // 1 & 2. Stick Cigarette (Classic & Menthol — filter at y=0, ember at +Y pointing forward -Z)
   const cigGroup = new THREE.Group();
-  cigGroup.rotation.set(-0.92, 0.08, -0.42);
+  cigGroup.rotation.set(-0.9, 0.08, -0.45);
   itemMount.add(cigGroup);
 
-  const filterMat = vinyl('#dfb07a', 0.78);
+  const filterMat = matte('#dfb07a', 0.8);
   const filterMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.065, 10), filterMat);
   filterMesh.position.y = 0.03;
   cigGroup.add(filterMesh);
 
   const mintRing = new THREE.Mesh(
     new THREE.CylinderGeometry(0.0168, 0.0168, 0.014, 10),
-    vinyl('#6ee6c8', 0.5)
+    matte('#6ee6c8', 0.5)
   );
   mintRing.position.y = 0.052;
   mintRing.visible = false;
@@ -502,7 +316,7 @@ export function createBlockyAvatar(config) {
 
   const paperMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.0155, 0.0155, 0.16, 10),
-    vinyl('#f8f6f2', 0.75)
+    matte('#f8f6f2', 0.78)
   );
   paperMesh.position.y = 0.14;
   cigGroup.add(paperMesh);
@@ -517,7 +331,7 @@ export function createBlockyAvatar(config) {
   emberMesh.position.y = 0.228;
   cigGroup.add(emberMesh);
 
-  const emberLight = new THREE.PointLight('#ff6a22', 0.25, 2.5, 1.8);
+  const emberLight = new THREE.PointLight('#ff6a22', 0.25, 2.4, 1.8);
   emberLight.position.set(0, 0.25, 0);
   cigGroup.add(emberLight);
 
@@ -548,12 +362,12 @@ export function createBlockyAvatar(config) {
 
   const vapeBody = new THREE.Mesh(
     new RoundedBoxGeometry(0.068, 0.19, 0.036, 3, 0.014),
-    vinyl('#363b4d', 0.35, 0.25)
+    matte('#363b4d', 0.35)
   );
   vapeBody.position.y = 0.06;
   const vapeMouthpiece = new THREE.Mesh(
     new RoundedBoxGeometry(0.048, 0.045, 0.028, 2, 0.008),
-    vinyl('#1d202b', 0.3)
+    matte('#1d202b', 0.3)
   );
   vapeMouthpiece.position.y = -0.045;
   const vapeLedMat = new THREE.MeshStandardMaterial({
@@ -570,18 +384,18 @@ export function createBlockyAvatar(config) {
 
   // 4. Cigar
   const cigarGroup = new THREE.Group();
-  cigarGroup.rotation.set(-0.92, 0.08, -0.42);
+  cigarGroup.rotation.set(-0.9, 0.08, -0.45);
   cigarGroup.visible = false;
   itemMount.add(cigarGroup);
 
   const cigarBody = new THREE.Mesh(
     new THREE.CylinderGeometry(0.028, 0.026, 0.23, 12),
-    vinyl('#6e4429', 0.82)
+    matte('#6e4429', 0.82)
   );
   cigarBody.position.y = 0.115;
   const cigarBand = new THREE.Mesh(
     new THREE.CylinderGeometry(0.0295, 0.0295, 0.026, 12),
-    vinyl('#e3b856', 0.35, 0.45)
+    new THREE.MeshStandardMaterial({ color: '#e3b856', roughness: 0.35, metalness: 0.45 })
   );
   cigarBand.position.y = 0.06;
   const cigarEmberMat = new THREE.MeshStandardMaterial({
@@ -604,14 +418,14 @@ export function createBlockyAvatar(config) {
 
   const lolliStick = new THREE.Mesh(
     new THREE.CylinderGeometry(0.01, 0.01, 0.17, 8),
-    vinyl('#f8f6f2', 0.6)
+    matte('#f8f6f2', 0.6)
   );
   lolliStick.position.y = 0.06;
-  const lolliCandy = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 14), vinyl('#ff8fb1', 0.25));
+  const lolliCandy = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 14), matte('#ff8fb1', 0.28));
   lolliCandy.position.y = 0.17;
   const lolliRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.055, 0.012, 8, 18),
-    vinyl('#fff3b8', 0.35)
+    matte('#fff3b8', 0.38)
   );
   lolliRing.rotation.x = Math.PI / 2;
   lolliRing.position.y = 0.17;
@@ -619,17 +433,17 @@ export function createBlockyAvatar(config) {
 
   // 6. Coffee Mug
   const coffeeGroup = new THREE.Group();
-  coffeeGroup.position.set(-0.02, 0.02, -0.06);
+  coffeeGroup.position.set(-0.02, 0.01, -0.06);
   coffeeGroup.visible = false;
   itemMount.add(coffeeGroup);
 
-  const mugMat = vinyl('#ebd896', 0.42);
+  const mugMat = matte('#ebd896', 0.45);
   const mugBody = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.088, 0.19, 16), mugMat);
   mugBody.castShadow = true;
   coffeeGroup.add(mugBody);
   const mugCoffee = new THREE.Mesh(
     new THREE.CylinderGeometry(0.082, 0.082, 0.02, 16),
-    vinyl('#4a3126', 0.22)
+    matte('#4a3126', 0.25)
   );
   mugCoffee.position.y = 0.088;
   coffeeGroup.add(mugCoffee);
@@ -638,8 +452,7 @@ export function createBlockyAvatar(config) {
   mugHandle.rotation.z = -Math.PI * 0.55;
   coffeeGroup.add(mugHandle);
 
-  // --- State ---
-  let currentSpecies = initialSpecies;
+  // --- Animation State ---
   let currentItem = normalizeItem(config.item);
   let currentOutfit = config.outfitType || 'hoodie';
   let currentTopHex = config.hoodieColor || '#84b7df';
@@ -654,67 +467,18 @@ export function createBlockyAvatar(config) {
   const idleOffset = Math.random() * Math.PI * 2;
 
   const mouthAnchor = new THREE.Object3D();
-  mouthAnchor.position.set(0, 0.23, -0.38);
+  mouthAnchor.position.set(0, 0.16, -0.34);
   headPivot.add(mouthAnchor);
 
   const headTopAnchor = new THREE.Object3D();
-  headTopAnchor.position.set(0, 0.96, 0);
+  headTopAnchor.position.set(0, 0.85, 0);
   headPivot.add(headTopAnchor);
-
-  function syncSpecies() {
-    const pal = SPECIES_COLORS[currentSpecies] || SPECIES_COLORS.bear;
-    furMat.color.set(pal.fur);
-    muzzleMat.color.set(pal.muzzle);
-    innerEarMat.color.set(pal.innerEar);
-    noseMat.color.set(pal.nose);
-
-    const isGhost = currentSpecies === 'ghost';
-    legsGroup.visible = !isGhost;
-    clothingGroup.visible = !isGhost;
-    ghostSkirtGroup.visible = isGhost;
-
-    // Ears
-    bearEarsGroup.visible = currentSpecies === 'bear';
-    catEarsSpeciesGroup.visible = currentSpecies === 'cat';
-    bunnyEarsGroup.visible = currentSpecies === 'bunny';
-    shibaEarsGroup.visible = currentSpecies === 'shiba';
-    duckTuftGroup.visible = currentSpecies === 'duck';
-
-    // Muzzle / bill
-    mammalMuzzleGroup.visible =
-      currentSpecies === 'bear' ||
-      currentSpecies === 'cat' ||
-      currentSpecies === 'bunny' ||
-      currentSpecies === 'shiba';
-    duckBillGroup.visible = currentSpecies === 'duck';
-
-    // Tails
-    tailPivot.visible = !isGhost;
-    roundTail.visible = currentSpecies === 'bear' || currentSpecies === 'bunny';
-    catTailGroup.visible = currentSpecies === 'cat';
-    shibaTail.visible = currentSpecies === 'shiba';
-    duckTail.visible = currentSpecies === 'duck';
-
-    // Ghost sleeves match luminous white
-    if (isGhost) {
-      sleeveMat.color.set('#f3f6ff');
-    } else {
-      syncOutfitMaterials();
-    }
-
-    // Bunny ears sit taller so raise nameplate anchor slightly
-    headTopAnchor.position.y = currentSpecies === 'bunny' ? 1.12 : 0.95;
-  }
 
   function syncOutfitMaterials() {
     hoodStyleGroup.visible = currentOutfit === 'hoodie';
     scarfStyleGroup.visible = currentOutfit === 'scarf';
     jacketStyleGroup.visible = currentOutfit === 'jacket';
-    if (currentSpecies === 'ghost') {
-      sleeveMat.color.set('#f3f6ff');
-    } else {
-      sleeveMat.color.set(currentOutfit === 'jacket' ? '#f4f1ea' : currentTopHex);
-    }
+    sleeveMat.color.set(currentOutfit === 'jacket' ? '#f4f1ea' : currentTopHex);
   }
 
   function syncItemVisibility() {
@@ -729,23 +493,20 @@ export function createBlockyAvatar(config) {
   }
 
   function setAppearance(opts) {
-    if (opts.species && SPECIES_COLORS[opts.species]) {
-      currentSpecies = opts.species;
-    }
     if (opts.hoodieColor) {
       currentTopHex = opts.hoodieColor;
       hoodieMat.color.set(opts.hoodieColor);
-      hoodieShadowMat.color.copy(darkenHex(opts.hoodieColor, 0.09));
+      hoodieShadowMat.color.copy(darkenHex(opts.hoodieColor, 0.08));
     }
     if (opts.outfitType) currentOutfit = opts.outfitType;
     syncOutfitMaterials();
-    syncSpecies();
 
     if (opts.pantsColor) pantsMat.color.set(opts.pantsColor);
     if (opts.hatColor) hatMat.color.set(opts.hatColor);
     if (opts.hatType) {
       capGroup.visible = opts.hatType === 'cap';
       beanieGroup.visible = opts.hatType === 'beanie';
+      hairGroup.visible = opts.hatType === 'none';
     }
     if (opts.item) {
       currentItem = normalizeItem(opts.item);
@@ -754,7 +515,7 @@ export function createBlockyAvatar(config) {
     if (opts.accessory !== undefined) {
       headphonesGroup.visible = opts.accessory === 'headphones';
       sunglassesGroup.visible = opts.accessory === 'sunglasses';
-      catEarsAccGroup.visible = opts.accessory === 'catEars';
+      catEarsGroup.visible = opts.accessory === 'catEars';
     }
   }
 
@@ -768,7 +529,6 @@ export function createBlockyAvatar(config) {
   }
 
   setAppearance({
-    species: initialSpecies,
     outfitType: config.outfitType || 'hoodie',
     hoodieColor: config.hoodieColor || '#84b7df',
     pantsColor: config.pantsColor || '#455168',
@@ -812,8 +572,6 @@ export function createBlockyAvatar(config) {
     const isStickOrCigar =
       currentItem === 'classic' || currentItem === 'menthol' || currentItem === 'cigar';
     const isLighting = flameTimer > 0 && isStickOrCigar;
-    const isGhost = currentSpecies === 'ghost';
-
     const targetPuff = isPuffing || isLighting ? 1 : 0;
     const armRate = targetPuff > puffProgress ? 5.2 : 4.2;
     puffProgress = THREE.MathUtils.lerp(puffProgress, targetPuff, Math.min(1, dt * armRate));
@@ -826,62 +584,51 @@ export function createBlockyAvatar(config) {
     ashFlickTimer = Math.max(0, ashFlickTimer - dt);
     nodTimer = Math.max(0, nodTimer - dt);
 
-    // Breathing / Ghost floating bob / Bouncy mascot walk hop
+    // Breathing + inhale lift + bouncy toy walk hop
     const breath = Math.sin(elapsed * 1.65 + idleOffset) * 0.012;
-    const ghostFloat = isGhost ? 0.08 + Math.sin(elapsed * 2.2 + idleOffset) * 0.055 : 0;
     const inhaleLift = isPuffing ? easePuff * 0.022 : 0;
-    const walkHop = !isGhost ? Math.abs(Math.sin(walkPhase)) * 0.065 * walkBlend : 0;
-    bodyGroup.position.y = (isGhost ? ghostFloat : breath * (1 - walkBlend)) + inhaleLift + walkHop;
-    bodyGroup.rotation.z = Math.sin(walkPhase) * 0.05 * walkBlend;
-    const targetLeanX = isLighting ? -0.07 : isPuffing ? -0.04 * easePuff : isGhost && isWalking ? -0.1 : 0;
+    const walkHop = Math.abs(Math.sin(walkPhase)) * 0.065 * walkBlend;
+    bodyGroup.position.y = breath * (1 - walkBlend) + inhaleLift + walkHop;
+    bodyGroup.rotation.z = Math.sin(walkPhase) * 0.055 * walkBlend;
+    const targetLeanX = isLighting ? -0.07 : isPuffing ? -0.04 * easePuff : 0;
     bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, targetLeanX, Math.min(1, dt * 6));
 
     // Legs
-    const legSwing = Math.sin(walkPhase) * 0.56 * walkBlend;
+    const legSwing = Math.sin(walkPhase) * 0.58 * walkBlend;
     legPivots[0].rotation.x = legSwing;
     legPivots[1].rotation.x = -legSwing;
 
-    // Animated species tail wag & bouncy bunny ears!
-    const tailSpeed = isWalking ? 8.5 : 2.8;
-    const tailAmp = isWalking ? 0.36 : 0.18;
-    tailPivot.rotation.y = Math.sin(elapsed * tailSpeed + idleOffset) * tailAmp;
-    if (currentSpecies === 'bunny') {
-      const earBounce = Math.sin(walkPhase) * 0.16 * walkBlend + Math.sin(elapsed * 1.8 + idleOffset) * 0.04;
-      bunnyEarPivots[0].rotation.x = earBounce;
-      bunnyEarPivots[1].rotation.x = -earBounce * 0.7;
-    }
-
-    // Left arm
+    // Left arm (wind-shield when lighting, swing when walking, resting when still)
     const lightBlend = isLighting ? Math.sin((flameTimer / 0.92) * Math.PI) : 0;
-    const leftBaseX = THREE.MathUtils.lerp(0, -0.52 - legSwing * 0.62, walkBlend);
+    const leftBaseX = THREE.MathUtils.lerp(0, -0.55 - legSwing * 0.65, walkBlend);
     leftArmPivot.rotation.x = THREE.MathUtils.lerp(leftBaseX, 0.78, lightBlend);
-    leftArmPivot.rotation.z = THREE.MathUtils.lerp(0, -0.42, lightBlend);
+    leftArmPivot.rotation.z = THREE.MathUtils.lerp(0, -0.45, lightBlend);
 
     // Head
-    const gentleLook = Math.sin(elapsed * 0.42 + idleOffset) * 0.09 * (1 - walkBlend);
+    const gentleLook = Math.sin(elapsed * 0.42 + idleOffset) * 0.1 * (1 - walkBlend);
     const exhaleProgress = exhaleTimer > 0 ? 1 - exhaleTimer / exhaleDuration : 0;
     const exhalePitch =
-      exhaleTimer > 0 ? Math.sin(Math.pow(exhaleProgress, 0.72) * Math.PI) * 0.25 : 0;
+      exhaleTimer > 0 ? Math.sin(Math.pow(exhaleProgress, 0.72) * Math.PI) * 0.26 : 0;
     const nodPitch = nodTimer > 0 ? -Math.sin((nodTimer / 0.65) * Math.PI) * 0.28 : 0;
-    const drawDip = isLighting ? -0.13 * lightBlend : -0.07 * easePuff;
+    const drawDip = isLighting ? -0.14 * lightBlend : -0.08 * easePuff;
 
-    headPivot.rotation.y = THREE.MathUtils.lerp(gentleLook, -0.05, easePuff);
+    headPivot.rotation.y = THREE.MathUtils.lerp(gentleLook, -0.06, easePuff);
     headPivot.rotation.x = exhalePitch + nodPitch + drawDip;
 
     // Right arm + wrist flick
     const ashFlick =
-      ashFlickTimer > 0 ? Math.sin((ashFlickTimer / 0.48) * Math.PI * 4) * 0.26 : 0;
+      ashFlickTimer > 0 ? Math.sin((ashFlickTimer / 0.48) * Math.PI * 4) * 0.28 : 0;
 
-    rightArmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.54, easePuff);
-    rightArmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.25, easePuff);
+    rightArmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.52, easePuff);
+    rightArmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.26, easePuff);
     rightArmPivot.rotation.y = THREE.MathUtils.lerp(0, 0.28, easePuff);
-    forearmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.24, easePuff) + ashFlick;
-    forearmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.44, easePuff) + ashFlick * 0.5;
+    forearmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.25, easePuff) + ashFlick;
+    forearmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.46, easePuff) + ashFlick * 0.5;
 
     if (isStickOrCigar) {
       const targetCig = currentItem === 'cigar' ? cigarGroup : cigGroup;
-      targetCig.rotation.x = THREE.MathUtils.lerp(-0.92, -2.18, easePuff);
-      targetCig.rotation.z = THREE.MathUtils.lerp(-0.42, -0.66, easePuff);
+      targetCig.rotation.x = THREE.MathUtils.lerp(-0.9, -2.18, easePuff);
+      targetCig.rotation.z = THREE.MathUtils.lerp(-0.45, -0.68, easePuff);
     }
 
     // Lighter flame
@@ -954,25 +701,25 @@ export function createBlockyAvatar(config) {
 }
 
 /**
- * Matching 1st-person mascot paw + 6 item skills attached to camera space.
+ * Matching 1st-person blocky toy hand + 6 item skills attached to camera space.
  */
 export function createFirstPersonRig() {
   const group = new THREE.Group();
   const handPivot = new THREE.Group();
   group.add(handPivot);
 
-  const vinyl = (color, roughness = 0.56, metalness = 0.02) =>
-    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const matte = (color, roughness = 0.68) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
 
-  const sleeveMat = vinyl('#84b7df', 0.62);
-  const pawMat = vinyl('#d9a474', 0.62);
+  const sleeveMat = matte('#84b7df', 0.72);
+  const skinMat = matte('#f2caa8', 0.65);
 
-  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.24, 8, 14), sleeveMat);
-  sleeve.position.set(0.08, -0.07, 0.2);
-  sleeve.rotation.set(Math.PI / 2 - 0.2, 0, -0.25);
+  const sleeve = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.16, 0.36, 3, 0.05), sleeveMat);
+  sleeve.position.set(0.08, -0.08, 0.2);
+  sleeve.rotation.set(0.2, 0.25, 0);
   handPivot.add(sleeve);
 
-  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.086, 14, 14), pawMat);
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 14), skinMat);
   hand.position.set(0.02, -0.02, 0.02);
   handPivot.add(hand);
 
@@ -982,14 +729,14 @@ export function createFirstPersonRig() {
   cigGroup.rotation.set(-1.12, 0.12, 0.24);
   handPivot.add(cigGroup);
 
-  const filterMat = vinyl('#dfb07a', 0.78);
+  const filterMat = matte('#dfb07a', 0.8);
   const filterMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.06, 10), filterMat);
   filterMesh.position.y = 0.03;
   cigGroup.add(filterMesh);
 
   const mintRing = new THREE.Mesh(
     new THREE.CylinderGeometry(0.0158, 0.0158, 0.014, 10),
-    vinyl('#6ee6c8', 0.5)
+    matte('#6ee6c8', 0.5)
   );
   mintRing.position.y = 0.05;
   mintRing.visible = false;
@@ -997,7 +744,7 @@ export function createFirstPersonRig() {
 
   const paperMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.0145, 0.0145, 0.16, 10),
-    vinyl('#f8f6f2', 0.75)
+    matte('#f8f6f2', 0.78)
   );
   paperMesh.position.y = 0.14;
   cigGroup.add(paperMesh);
@@ -1043,7 +790,7 @@ export function createFirstPersonRig() {
 
   const vapeBody = new THREE.Mesh(
     new RoundedBoxGeometry(0.068, 0.19, 0.036, 3, 0.014),
-    vinyl('#363b4d', 0.35, 0.25)
+    matte('#363b4d', 0.35)
   );
   const vapeLedMat = new THREE.MeshStandardMaterial({
     color: '#6ce8ff',
@@ -1063,12 +810,12 @@ export function createFirstPersonRig() {
 
   const cigarBody = new THREE.Mesh(
     new THREE.CylinderGeometry(0.026, 0.024, 0.22, 12),
-    vinyl('#6e4429', 0.82)
+    matte('#6e4429', 0.82)
   );
   cigarBody.position.y = 0.11;
   const cigarBand = new THREE.Mesh(
     new THREE.CylinderGeometry(0.0275, 0.0275, 0.024, 12),
-    vinyl('#e3b856', 0.35, 0.45)
+    new THREE.MeshStandardMaterial({ color: '#e3b856', roughness: 0.35, metalness: 0.45 })
   );
   cigarBand.position.y = 0.06;
   const cigarEmberMat = new THREE.MeshStandardMaterial({
@@ -1090,10 +837,10 @@ export function createFirstPersonRig() {
 
   const lolliStick = new THREE.Mesh(
     new THREE.CylinderGeometry(0.01, 0.01, 0.16, 8),
-    vinyl('#f8f6f2', 0.6)
+    matte('#f8f6f2', 0.6)
   );
   lolliStick.position.y = 0.05;
-  const lolliCandy = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 14), vinyl('#ff8fb1', 0.25));
+  const lolliCandy = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 14), matte('#ff8fb1', 0.28));
   lolliCandy.position.y = 0.15;
   lollipopGroup.add(lolliStick, lolliCandy);
 
@@ -1103,12 +850,12 @@ export function createFirstPersonRig() {
   coffeeGroup.visible = false;
   handPivot.add(coffeeGroup);
 
-  const mugMat = vinyl('#ebd896', 0.42);
+  const mugMat = matte('#ebd896', 0.45);
   const mugBody = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.082, 0.18, 16), mugMat);
   coffeeGroup.add(mugBody);
   const mugCoffee = new THREE.Mesh(
     new THREE.CylinderGeometry(0.078, 0.078, 0.02, 16),
-    vinyl('#4a3126', 0.22)
+    matte('#4a3126', 0.25)
   );
   mugCoffee.position.y = 0.084;
   coffeeGroup.add(mugCoffee);
@@ -1130,12 +877,7 @@ export function createFirstPersonRig() {
   }
 
   function setAppearance(opts) {
-    if (opts.species && SPECIES_COLORS[opts.species]) {
-      pawMat.color.set(SPECIES_COLORS[opts.species].fur);
-    }
-    if (opts.species === 'ghost') {
-      sleeveMat.color.set('#f3f6ff');
-    } else if (opts.outfitType === 'jacket') {
+    if (opts.outfitType === 'jacket') {
       sleeveMat.color.set('#f4f1ea');
     } else if (opts.hoodieColor) {
       sleeveMat.color.set(opts.hoodieColor);

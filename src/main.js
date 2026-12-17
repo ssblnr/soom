@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import {
-  SPECIES_LIST,
   PALETTE,
   PANTS_PALETTE,
   ITEM_SKILLS,
@@ -497,7 +496,7 @@ function releasePuff() {
       } else if (n === 2) {
         showToast('2개비 참음! 새 뷰 [겨울 눈] & [선글라스]가 해금되었어요', 4500);
       } else if (n === 3) {
-        showToast('3개비 참음! 스페셜 [미니 왕관]이 해금되었어요', 4500);
+        showToast('3개비 참음! 스페셜 [고양이 귀]가 해금되었어요', 4500);
       } else {
         showToast(
           `한 개비를 대리만족으로 넘겼어요 (누적 ${n}개비 · ₩${saved.toLocaleString()})`,
@@ -719,7 +718,6 @@ const drawerEl = document.getElementById('drawer');
 const btnCamera = document.getElementById('btn-camera');
 const cameraLabelEl = document.getElementById('camera-label');
 const skillHotbarEl = document.getElementById('skill-hotbar');
-const speciesGridEl = document.getElementById('species-grid');
 const btnSecondaryAction = document.getElementById('btn-secondary-action');
 const btnNewCig = document.getElementById('btn-new-cig');
 const btnBubbleMenu = document.getElementById('btn-bubble-menu');
@@ -786,28 +784,6 @@ function buildSkillHotbar() {
   });
 }
 
-function buildSpeciesGrid() {
-  speciesGridEl.innerHTML = '';
-  for (const sp of SPECIES_LIST) {
-    const btn = document.createElement('button');
-    btn.className = 'species-btn';
-    btn.dataset.species = sp.id;
-    btn.innerHTML = `<span class="species-dot" style="background:${sp.fur}"></span><span>${sp.label}</span>`;
-    if (appState.avatar.species === sp.id) btn.classList.add('active');
-    btn.addEventListener('click', () => {
-      appState.avatar.species = sp.id;
-      playerAvatar.setAppearance(appState.avatar);
-      firstPersonRig.setAppearance(appState.avatar);
-      multiplayer.broadcastState(true);
-      saveState();
-      speciesGridEl.querySelectorAll('.species-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.species === sp.id);
-      });
-    });
-    speciesGridEl.appendChild(btn);
-  }
-}
-
 function renderStatsUI() {
   const count = appState.stats.resistedCigarettes;
   const saved = count * PRICE_PER_CIG;
@@ -843,7 +819,7 @@ function renderUnlockStates() {
     none: '없음',
     headphones: '헤드폰',
     sunglasses: '선글라스',
-    catEars: '미니 왕관',
+    catEars: '고양이 귀',
   };
   document.querySelectorAll('[data-accessory]').forEach((btn) => {
     const key = btn.dataset.accessory;
@@ -908,7 +884,7 @@ function renderQuitDashboard() {
   const tiers = [
     { req: 1, label: '새벽 바다 뷰 + 헤드폰' },
     { req: 2, label: '겨울 눈 뷰 + 선글라스' },
-    { req: 3, label: '미니 왕관 액세서리' },
+    { req: 3, label: '고양이 귀 액세서리' },
   ];
   unlocksListEl.innerHTML = '';
   for (const t of tiers) {
@@ -1277,7 +1253,6 @@ function buildSwatches(containerId, stateKey, palette = PALETTE) {
 }
 
 buildSkillHotbar();
-buildSpeciesGrid();
 buildSwatches('hoodie-swatches', 'hoodieColor', PALETTE);
 buildSwatches('pants-swatches', 'pantsColor', PANTS_PALETTE);
 buildSwatches('hat-swatches', 'hatColor', PALETTE);
