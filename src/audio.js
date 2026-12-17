@@ -10,6 +10,7 @@ export function createAudioEngine(initialSettings) {
   let ambientVol = initialSettings.ambientVolume ?? 0.65;
   let sfxVol = initialSettings.sfxVolume ?? 0.8;
   let bgmEnabled = Boolean(initialSettings.bgmEnabled);
+  let bgmChannel = initialSettings.bgmChannel || 'jazz'; // 'jazz' | 'piano' | 'citypop'
   let bgmVol = initialSettings.bgmVolume ?? 0.45;
   let currentMood = 'sunset';
 
@@ -28,20 +29,51 @@ export function createAudioEngine(initialSettings) {
   let inhaleNodes = null;
   let crackleTimer = null;
 
-  // Lo-fi BGM sequencer
+  // 3-Channel Procedural Lo-fi Radio Sequencer
   let bgmTimer = null;
   let bgmStep = 0;
-  const LOFI_CHORDS = [
-    [174.61, 220.0, 261.63, 329.63], // Fmaj7
-    [164.81, 196.0, 246.94, 293.66], // Em7
-    [146.83, 174.61, 220.0, 261.63], // Dm7
-    [130.81, 196.0, 246.94, 293.66], // Cmaj9
-    [174.61, 220.0, 261.63, 329.63], // Fmaj7
-    [174.61, 207.65, 261.63, 311.13], // Fm7
-    [164.81, 196.0, 246.94, 293.66], // Em7
-    [110.0, 164.81, 196.0, 293.66],  // A7sus4
-  ];
-  const LOFI_TOP_NOTES = [523.25, 587.33, 659.25, 783.99, 440.0];
+  const RADIO_CHANNELS = {
+    jazz: {
+      intervalMs: 3400,
+      filterHz: 880,
+      chords: [
+        [174.61, 220.0, 261.63, 329.63], // Fmaj7
+        [164.81, 196.0, 246.94, 293.66], // Em7
+        [146.83, 174.61, 220.0, 261.63], // Dm7
+        [130.81, 196.0, 246.94, 293.66], // Cmaj9
+        [174.61, 220.0, 261.63, 329.63],
+        [174.61, 207.65, 261.63, 311.13], // Fm7
+        [164.81, 196.0, 246.94, 293.66],
+        [110.0, 164.81, 196.0, 293.66],
+      ],
+      topNotes: [523.25, 587.33, 659.25, 783.99, 440.0],
+      arpeggio: false,
+    },
+    piano: {
+      intervalMs: 3100,
+      filterHz: 1120,
+      chords: [
+        [146.83, 220.0, 261.63, 329.63], // Dm9
+        [116.54, 174.61, 220.0, 261.63], // Bbmaj7
+        [196.0, 233.08, 293.66, 349.23], // Gm7
+        [110.0, 164.81, 220.0, 261.63],  // Am7
+      ],
+      topNotes: [440.0, 523.25, 587.33, 659.25],
+      arpeggio: true,
+    },
+    citypop: {
+      intervalMs: 2500,
+      filterHz: 1350,
+      chords: [
+        [196.0, 246.94, 293.66, 369.99], // Gmaj7
+        [185.0, 220.0, 277.18, 329.63],  // F#m7
+        [164.81, 196.0, 246.94, 293.66], // Em7
+        [146.83, 220.0, 277.18, 329.63], // Dmaj9
+      ],
+      topNotes: [587.33, 659.25, 739.99, 880.0],
+      arpeggio: false,
+    },
+  };
 
   function createNoiseBuffers(audioCtx) {
     const length = audioCtx.sampleRate * 3;
@@ -72,21 +104,24 @@ export function createAudioEngine(initialSettings) {
 
   function playLofiChord() {
     if (!ctx || !bgmBus || !bgmEnabled) return;
+    const ch = RADIO_CHANNELS[bgmChannel] || RADIO_CHANNELS.jazz;
     const now = ctx.currentTime;
-    const chord = LOFI_CHORDS[bgmStep % LOFI_CHORDS.length];
+    const chord = ch.chords[bgmStep % ch.chords.length];
     const chordFilter = ctx.createBiquadFilter();
     chordFilter.type = 'lowpass';
-    chordFilter.frequency.value = 880;
+    chordFilter.frequency.value = ch.filterHz;
     chordFilter.Q.value = 0.7;
     chordFilter.connect(bgmBus);
 
+    const strumStep = ch.arpeggio ? 0.24 : 0.042;
+    const decaySec = ch.intervalMs / 1000 + 0.25;
+
     chord.forEach((freq, idx) => {
-      const start = now + idx * 0.042 + Math.random() * 0.015;
+      const start = now + idx * strumStep + Math.random() * 0.015;
       const osc1 = ctx.createOscillator();
       const osc2 = ctx.createOscillator();
       osc1.type = 'sine';
       osc2.type = 'triangle';
-      // Tiny lo-fi warm tape detune
       const detune = (Math.random() - 0.5) * 6;
       osc1.frequency.value = freq;
       osc2.frequency.value = freq * 2;
@@ -96,12 +131,12 @@ export function createAudioEngine(initialSettings) {
       const g1 = ctx.createGain();
       const g2 = ctx.createGain();
       g1.gain.setValueAtTime(0.0008, start);
-      g1.gain.linearRampToValueAtTime(0.085, start + 0.09);
-      g1.gain.exponentialRampToValueAtTime(0.001, start + 3.45);
+      g1.gain.linearRampToValueAtTime(0.085, start + 0.08);
+      g1.gain.exponentialRampToValueAtTime(0.001, start + decaySec);
 
       g2.gain.setValueAtTime(0.0005, start);
-      g2.gain.linearRampToValueAtTime(0.018, start + 0.07);
-      g2.gain.exponentialRampToValueAtTime(0.0006, start + 1.8);
+      g2.gain.linearRampToValueAtTime(bgmChannel === 'citypop' ? 0.028 : 0.016, start + 0.06);
+      g2.gain.exponentialRampToValueAtTime(0.0006, start + decaySec * 0.55);
 
       osc1.connect(g1);
       osc2.connect(g2);
@@ -110,25 +145,24 @@ export function createAudioEngine(initialSettings) {
 
       osc1.start(start);
       osc2.start(start);
-      osc1.stop(start + 3.6);
-      osc2.stop(start + 2.0);
+      osc1.stop(start + decaySec + 0.15);
+      osc2.stop(start + decaySec * 0.65);
     });
 
-    // Subtle dreamy sparse top note every other bar
     if (bgmStep % 2 === 1) {
-      const melFreq = LOFI_TOP_NOTES[Math.floor(Math.random() * LOFI_TOP_NOTES.length)];
-      const mStart = now + 1.45;
+      const melFreq = ch.topNotes[Math.floor(Math.random() * ch.topNotes.length)];
+      const mStart = now + ch.intervalMs / 2400;
       const mOsc = ctx.createOscillator();
       mOsc.type = 'sine';
       mOsc.frequency.value = melFreq;
       const mGain = ctx.createGain();
       mGain.gain.setValueAtTime(0.0005, mStart);
       mGain.gain.linearRampToValueAtTime(0.045, mStart + 0.06);
-      mGain.gain.exponentialRampToValueAtTime(0.0006, mStart + 1.9);
+      mGain.gain.exponentialRampToValueAtTime(0.0006, mStart + 1.8);
       mOsc.connect(mGain);
       mGain.connect(chordFilter);
       mOsc.start(mStart);
-      mOsc.stop(mStart + 2.0);
+      mOsc.stop(mStart + 1.9);
     }
 
     bgmStep += 1;
@@ -140,8 +174,9 @@ export function createAudioEngine(initialSettings) {
       bgmTimer = null;
     }
     if (ctx && bgmEnabled) {
+      const ch = RADIO_CHANNELS[bgmChannel] || RADIO_CHANNELS.jazz;
       playLofiChord();
-      bgmTimer = setInterval(playLofiChord, 3400);
+      bgmTimer = setInterval(playLofiChord, ch.intervalMs);
     }
   }
 
@@ -322,6 +357,14 @@ export function createAudioEngine(initialSettings) {
     if (ctx && bgmBus) {
       bgmBus.gain.setTargetAtTime(bgmEnabled ? bgmVol : 0.0001, ctx.currentTime, 0.25);
       syncBgmLoop();
+    }
+  }
+
+  function setBgmChannel(channel) {
+    if (RADIO_CHANNELS[channel]) {
+      bgmChannel = channel;
+      bgmStep = 0;
+      if (ctx && bgmEnabled) syncBgmLoop();
     }
   }
 
@@ -620,6 +663,65 @@ export function createAudioEngine(initialSettings) {
     });
   }
 
+  // Cheerful clink sound for coffee cheers!
+  function playCheersClink() {
+    init();
+    if (!ctx || !sfxBus) return;
+    const now = ctx.currentTime;
+    [1380, 2120].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(i === 0 ? 0.14 : 0.07, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+      osc.connect(g);
+      g.connect(sfxBus);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    });
+  }
+
+  // Ashtray toss goal chime (scales slightly with combo!)
+  function playTossGoal(combo = 1) {
+    init();
+    if (!ctx || !sfxBus) return;
+    const now = ctx.currentTime;
+    const boost = Math.min(combo - 1, 6) * 0.06;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq * (1 + boost);
+      const g = ctx.createGain();
+      const t = now + idx * 0.055;
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.42);
+      osc.connect(g);
+      g.connect(sfxBus);
+      osc.start(t);
+      osc.stop(t + 0.45);
+    });
+  }
+
+  // Soft comical bounce when missing the ashtray rim
+  function playTossMiss() {
+    init();
+    if (!ctx || !sfxBus) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(360, now);
+    osc.frequency.exponentialRampToValueAtTime(175, now + 0.16);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.12, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(g);
+    g.connect(sfxBus);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
   function playFinishChime() {
     init();
     if (!ctx || !sfxBus) return;
@@ -674,6 +776,7 @@ export function createAudioEngine(initialSettings) {
     setAmbientVolume,
     setSfxVolume,
     setBgmEnabled,
+    setBgmChannel,
     setBgmVolume,
     playLighter,
     startInhale,
@@ -684,6 +787,9 @@ export function createAudioEngine(initialSettings) {
     playCatMeow,
     playCapsulePop,
     playSweetSparkle,
+    playCheersClink,
+    playTossGoal,
+    playTossMiss,
     playFinishChime,
     playTimerBell,
   };

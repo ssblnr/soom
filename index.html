@@ -144,25 +144,50 @@
           <span id="camera-label">3인칭</span>
         </button>
 
-        <button id="btn-bubble-menu" class="pill-btn glass" title="한마디 띄우기">
-          한마디
+        <button id="btn-bubble-menu" class="pill-btn glass chat-trigger-btn" title="옥상 실시간 채팅">
+          <span>채팅</span>
+          <span id="chat-unread-dot" class="chat-unread-dot hidden"></span>
+        </button>
+
+        <button id="btn-open-guestbook" class="pill-btn glass" title="옥상 익명 방명록 (왼쪽 게시판 클릭 가능)">
+          방명록
+        </button>
+
+        <button id="btn-open-toss" class="pill-btn glass" title="재떨이 꽁초 슛 미니게임 (오른쪽 재떨이 클릭 가능)">
+          꽁초 슛
         </button>
       </div>
 
-      <!-- Quick Speech Bubble Picker Popover -->
-      <div id="bubble-popover" class="bubble-popover glass hidden">
+      <!-- Collapsible Live Rooftop Chat Panel -->
+      <div id="bubble-popover" class="chat-panel glass hidden">
+        <div class="chat-header">
+          <strong>옥상 수다</strong>
+          <button id="btn-close-chat" class="icon-mini-btn" aria-label="채팅 닫기">✕</button>
+        </div>
+        <div id="chat-log" class="chat-log"></div>
         <div class="bubble-presets">
           <button class="bubble-chip" data-msg="바람 좋다">바람 좋다</button>
           <button class="bubble-chip" data-msg="오늘도 수고">오늘도 수고</button>
-          <button class="bubble-chip" data-msg="잠깐 멍...">잠깐 멍...</button>
           <button class="bubble-chip" data-msg="잘 참고 있다">잘 참고 있다</button>
-          <button class="bubble-chip" data-msg="노을 예쁘네">노을 예쁘네</button>
-          <button class="bubble-chip" data-msg="커피 한 잔">커피 한 잔</button>
+          <button class="bubble-chip" data-msg="나이스 슛!">나이스 슛!</button>
         </div>
         <form id="bubble-custom-form" class="bubble-custom-form">
-          <input id="bubble-custom-input" type="text" maxlength="16" placeholder="짧은 한마디 (최대 16자)" autocomplete="off" />
-          <button type="submit">띄우기</button>
+          <input id="bubble-custom-input" type="text" maxlength="48" placeholder="메시지 입력 후 Enter (최대 48자)" autocomplete="off" />
+          <button type="submit">전송</button>
         </form>
+      </div>
+
+      <!-- Compact Ashtray Toss Mini-Game Bar -->
+      <div id="toss-panel" class="toss-panel glass hidden">
+        <div class="toss-header">
+          <span id="toss-score-text">재떨이 꽁초 슛 · 0콤보 (최고 0)</span>
+          <button id="btn-close-toss" class="icon-mini-btn" aria-label="닫기">✕</button>
+        </div>
+        <div class="toss-meter-wrap">
+          <div id="toss-sweet-zone" class="toss-sweet-zone"></div>
+          <div id="toss-needle" class="toss-needle"></div>
+        </div>
+        <button id="btn-toss-throw" class="toss-throw-btn">타이밍 맞춰 던지기!</button>
       </div>
 
       <!-- Main Puff / Breathing Action Control -->
@@ -256,10 +281,15 @@
     </div>
 
     <div class="drawer-section">
-      <label class="section-label">사운드 & 휴식</label>
+      <label class="section-label">Lo-fi 라디오 & 휴식</label>
       <div class="hat-toggle">
-        <button id="btn-drawer-bgm" class="choice-btn">Lo-fi BGM OFF</button>
+        <button id="btn-drawer-bgm" class="choice-btn">라디오 OFF</button>
         <button id="btn-drawer-timer" class="choice-btn">5분 휴식 시작</button>
+      </div>
+      <div class="hat-toggle">
+        <button class="choice-btn active" data-radio="jazz">노을 재즈</button>
+        <button class="choice-btn" data-radio="piano">심야 피아노</button>
+        <button class="choice-btn" data-radio="citypop">새벽 시티팝</button>
       </div>
       <div class="slider-row">
         <span>바람·비·파도</span>
@@ -339,6 +369,24 @@
         </div>
         <div id="unlocks-list" class="unlocks-list"></div>
       </div>
+    </section>
+  </div>
+
+  <!-- Rooftop Anonymous Guestbook / Post-it Wall Modal -->
+  <div id="guestbook-backdrop" class="modal-backdrop hidden">
+    <section class="modal-card glass" role="dialog" aria-modal="true" aria-label="옥상 익명 방명록">
+      <div class="modal-header">
+        <div>
+          <h2>옥상 방명록</h2>
+          <p class="modal-sub">다녀간 사람들이 남긴 짧은 메모를 읽고 한 줄 남겨보세요</p>
+        </div>
+        <button id="btn-close-guestbook" class="icon-mini-btn modal-close" aria-label="닫기">✕</button>
+      </div>
+      <form id="guestbook-form" class="guestbook-form">
+        <input id="guestbook-input" type="text" maxlength="60" placeholder="오늘의 기분이나 금연 다짐을 남겨보세요 (최대 60자)" autocomplete="off" />
+        <button type="submit">붙이기</button>
+      </form>
+      <div id="guestbook-grid" class="guestbook-grid"></div>
     </section>
   </div>
 

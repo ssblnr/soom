@@ -3,6 +3,7 @@ import {
   PALETTE,
   PANTS_PALETTE,
   ITEM_SKILLS,
+  RADIO_CHANNELS,
   isSmokeItem,
   normalizeItemId,
   PUFFS_PER_CIG,
@@ -19,6 +20,7 @@ import { createBlockyAvatar, createFirstPersonRig } from './avatar.js';
 import { createSmokeSystem } from './smoke.js';
 import { createCompanionsManager } from './companions.js';
 import { createMultiplayerManager } from './multiplayer.js';
+import { createTossGame } from './toss.js';
 import { createAudioEngine } from './audio.js';
 
 function lerpAngle(a, b, t) {
@@ -64,6 +66,7 @@ updateResponsiveCameraFov();
 // --- Core Systems ---
 const world = createRooftopWorld(scene, appState.mood);
 const smokeSystem = createSmokeSystem(scene);
+const tossGame = createTossGame(scene, smokeSystem, world.ashtrayTopWorldPos);
 const audio = createAudioEngine(appState.audio);
 
 // Player Avatar
@@ -276,7 +279,44 @@ const multiplayer = createMultiplayerManager({
   onShowBubble: showSpeechBubble,
   onPeerCountChange: (count, status) => updatePresenceUI(count, status),
   onToast: showToast,
-  onGreetReceived: () => audio.playGreetPop(),
+  onGreetReceived: (kind, fromName) => {
+    if (kind === 'lighterShare') {
+      audio.playLighter();
+      playerAvatar.triggerLighterFlame();
+      firstPersonRig.triggerLighterFlame();
+      appendChatMessage('', `${fromName}님이 불을 빌려주었어요 🔥`, true);
+      showToast(`🔥 ${fromName}님이 라이터 불을 빌려주었어요!`, 2600);
+    } else if (kind === 'cheers') {
+      audio.playCheersClink();
+      appendChatMessage('', `${fromName}님과 건배했어요 ☕`, true);
+      showToast(`☕ ${fromName}님과 건배!`, 2400);
+    } else {
+      audio.playGreetPop();
+    }
+  },
+  onChatReceived: (author, text) => appendChatMessage(author, text, false),
+  onRemoteToss: (peer, ev) => {
+    const startPos = new THREE.Vector3();
+    peer.avatar.getEmberWorldPos(startPos);
+    tossGame.launchThrow(startPos, ev.error || 0, Boolean(ev.hit), (hit) => {
+      if (hit) {
+        audio.playTossGoal(ev.combo || 1);
+        showSpeechBubble(`peer:${peer.id}`, `골인! ${ev.combo || 1}콤보 🔥`, 3000);
+        appendChatMessage('', `${peer.nickname}님이 재떨이 꽁초 슛 성공! (${ev.combo || 1}콤보)`, true);
+      } else {
+        audio.playTossMiss();
+      }
+    });
+  },
+  onGuestbookReceived: (note) => {
+    if (!note || !note.id || !note.text) return;
+    if (appState.guestbook.some((n) => n.id === note.id)) return;
+    appState.guestbook.unshift(note);
+    if (appState.guestbook.length > 30) appState.guestbook.length = 30;
+    saveState();
+    renderGuestbook();
+    showToast(`📝 ${note.author}님이 옥상 방명록에 메모를 남겼어요`, 2400);
+  },
 });
 
 function getRoomFromUrl() {
@@ -317,6 +357,12 @@ function raycastScene(clientX, clientY) {
     if (aiHits.length > 0 && aiHits[0].object.userData.companionId) {
       return { kind: 'ai', id: aiHits[0].object.userData.companionId };
     }
+  }
+
+  // Interactive 3D rooftop props (Standing Ashtray & Guestbook Corkboard!)
+  const propHits = raycaster.intersectObjects(world.interactiveProps, true);
+  if (propHits.length > 0 && propHits[0].object.userData.interactKind) {
+    return { kind: 'prop', prop: propHits[0].object.userData.interactKind };
   }
 
   const floorHits = raycaster.intersectObjects(world.floorHitMeshes, false);
@@ -380,14 +426,31 @@ window.addEventListener('pointerup', (e) => {
     if (!hit) return;
 
     if (hit.kind === 'peer') {
-      if (multiplayer.greetPeer(hit.id)) {
+      const res = multiplayer.interactWithPeer(hit.id, normalizeItemId(appState.avatar.item));
+      if (res) {
         playerAvatar.triggerNod();
-        audio.playGreetPop();
+        if (res.action === 'lighterShare') {
+          audio.playLighter();
+          playerAvatar.triggerLighterFlame();
+          firstPersonRig.triggerLighterFlame();
+          appendChatMessage('', `${res.nickname}님에게 불을 빌려주었어요 🔥`, true);
+        } else if (res.action === 'cheers') {
+          audio.playCheersClink();
+          appendChatMessage('', `${res.nickname}님과 건배했어요 ☕`, true);
+        } else {
+          audio.playGreetPop();
+        }
       }
     } else if (hit.kind === 'ai') {
       if (companions.greetCompanion(hit.id)) {
         playerAvatar.triggerNod();
         audio.playCatMeow();
+      }
+    } else if (hit.kind === 'prop') {
+      if (hit.prop === 'ashtray') {
+        openTossPanel();
+      } else if (hit.prop === 'guestbook') {
+        openGuestbookModal();
       }
     } else if (hit.kind === 'floor') {
       const clamped = world.clampToRooftop(hit.point.x, hit.point.z);
@@ -637,7 +700,11 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'Space' && !e.repeat) {
     e.preventDefault();
-    startPuff();
+    if (tossState.open) {
+      executeToss();
+    } else {
+      startPuff();
+    }
   } else if (e.key.toLowerCase() === 'v' && !e.repeat) {
     toggleCameraMode();
   } else if (!e.repeat && e.key >= '1' && e.key <= '6') {
@@ -645,8 +712,10 @@ window.addEventListener('keydown', (e) => {
     if (ITEM_SKILLS[idx]) selectItemSkill(ITEM_SKILLS[idx].id);
   } else if (e.key === 'Escape') {
     quitModalBackdrop.classList.add('hidden');
+    guestbookBackdrop.classList.add('hidden');
     drawerEl.classList.add('hidden');
     bubblePopover.classList.add('hidden');
+    closeTossPanel();
     roomPopover.classList.add('hidden');
   }
 });
@@ -806,9 +875,29 @@ const skillHotbarEl = document.getElementById('skill-hotbar');
 const btnSecondaryAction = document.getElementById('btn-secondary-action');
 const btnNewCig = document.getElementById('btn-new-cig');
 const btnBubbleMenu = document.getElementById('btn-bubble-menu');
+const chatUnreadDotEl = document.getElementById('chat-unread-dot');
+const btnCloseChat = document.getElementById('btn-close-chat');
+const chatLogEl = document.getElementById('chat-log');
 const bubblePopover = document.getElementById('bubble-popover');
 const bubbleCustomForm = document.getElementById('bubble-custom-form');
 const bubbleCustomInput = document.getElementById('bubble-custom-input');
+
+// Toss Mini-Game Elements
+const btnOpenToss = document.getElementById('btn-open-toss');
+const tossPanelEl = document.getElementById('toss-panel');
+const btnCloseToss = document.getElementById('btn-close-toss');
+const tossScoreTextEl = document.getElementById('toss-score-text');
+const tossSweetZoneEl = document.getElementById('toss-sweet-zone');
+const tossNeedleEl = document.getElementById('toss-needle');
+const btnTossThrow = document.getElementById('btn-toss-throw');
+
+// Guestbook Modal Elements
+const btnOpenGuestbook = document.getElementById('btn-open-guestbook');
+const guestbookBackdrop = document.getElementById('guestbook-backdrop');
+const btnCloseGuestbook = document.getElementById('btn-close-guestbook');
+const guestbookForm = document.getElementById('guestbook-form');
+const guestbookInput = document.getElementById('guestbook-input');
+const guestbookGrid = document.getElementById('guestbook-grid');
 const drawerResistedEl = document.getElementById('drawer-resisted');
 const drawerSavedEl = document.getElementById('drawer-saved');
 const btnResetStats = document.getElementById('btn-reset-stats');
@@ -1168,30 +1257,219 @@ btnNewCig.addEventListener('click', () => {
   showToast('찰칵 — 새 개비에 불을 붙였어요', 1800);
 });
 
+// --- Live Rooftop Chat Log ---
+function appendChatMessage(author, text, isSystem = false) {
+  const row = document.createElement('div');
+  row.className = isSystem ? 'chat-line sys' : 'chat-line';
+  if (isSystem) {
+    row.textContent = text;
+  } else {
+    const strong = document.createElement('strong');
+    strong.textContent = author;
+    const span = document.createElement('span');
+    span.textContent = text;
+    row.append(strong, span);
+  }
+  chatLogEl.appendChild(row);
+  while (chatLogEl.children.length > 30) {
+    chatLogEl.firstChild.remove();
+  }
+  chatLogEl.scrollTop = chatLogEl.scrollHeight;
+
+  if (bubblePopover.classList.contains('hidden')) {
+    chatUnreadDotEl.classList.remove('hidden');
+  }
+}
+
+appendChatMessage('', '옥상에 올라왔어요. 옆 친구 클릭으로 불 빌려주기·건배 가능!', true);
+
+function sendChat(msg) {
+  const clean = msg.trim().slice(0, 48);
+  if (!clean) return;
+  showSpeechBubble('player', clean.slice(0, 22), 4500);
+  appendChatMessage(appState.profile.nickname || '나', clean, false);
+  playerAvatar.triggerNod();
+  multiplayer.broadcastEvent({ type: 'bubble', text: clean });
+}
+
 btnBubbleMenu.addEventListener('click', () => {
   unlockAudioOnce();
+  closeTossPanel();
   bubblePopover.classList.toggle('hidden');
+  if (!bubblePopover.classList.contains('hidden')) {
+    chatUnreadDotEl.classList.add('hidden');
+    chatLogEl.scrollTop = chatLogEl.scrollHeight;
+  }
 });
+
+btnCloseChat.addEventListener('click', () => bubblePopover.classList.add('hidden'));
 
 document.querySelectorAll('.bubble-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
-    const msg = chip.dataset.msg;
-    showSpeechBubble('player', msg, 4500);
-    playerAvatar.triggerNod();
-    multiplayer.broadcastEvent({ type: 'bubble', text: msg });
-    bubblePopover.classList.add('hidden');
+    sendChat(chip.dataset.msg);
   });
 });
 
 bubbleCustomForm.addEventListener('submit', (e) => {
   e.preventDefault();
-  const msg = bubbleCustomInput.value.trim();
-  if (!msg) return;
-  showSpeechBubble('player', msg, 4500);
-  playerAvatar.triggerNod();
-  multiplayer.broadcastEvent({ type: 'bubble', text: msg });
+  sendChat(bubbleCustomInput.value);
   bubbleCustomInput.value = '';
+});
+
+// --- Ashtray Toss Mini-Game ---
+const tossState = {
+  open: false,
+  needle: 0,
+  dir: 1,
+  combo: 0,
+  cooldown: 0,
+};
+
+function getTossSweetHalfWidth() {
+  // Slightly tighter sweet spot at higher streaks for arcade tension!
+  return Math.max(0.055, 0.115 - tossState.combo * 0.009);
+}
+
+function updateTossUI() {
+  const best = appState.stats.bestTossCombo || 0;
+  tossScoreTextEl.textContent = `재떨이 꽁초 슛 · ${tossState.combo}콤보 (최고 ${best})`;
+  const hw = getTossSweetHalfWidth();
+  tossSweetZoneEl.style.left = `${(0.5 - hw) * 100}%`;
+  tossSweetZoneEl.style.width = `${hw * 2 * 100}%`;
+}
+
+function openTossPanel() {
+  unlockAudioOnce();
   bubblePopover.classList.add('hidden');
+  tossState.open = true;
+  tossPanelEl.classList.remove('hidden');
+  world.setAshtrayHighlight(true);
+  updateTossUI();
+}
+
+function closeTossPanel() {
+  tossState.open = false;
+  tossPanelEl.classList.add('hidden');
+  world.setAshtrayHighlight(false);
+}
+
+function executeToss() {
+  if (!tossState.open || tossState.cooldown > 0) return;
+  unlockAudioOnce();
+  tossState.cooldown = 0.65;
+
+  const error = (tossState.needle - 0.5) * 2; // -1..+1
+  const isHit = Math.abs(tossState.needle - 0.5) <= getTossSweetHalfWidth();
+  const nextCombo = isHit ? tossState.combo + 1 : 0;
+
+  playerAvatar.triggerAshFlick();
+  firstPersonRig.triggerAshFlick();
+  const startPos = new THREE.Vector3();
+  if (appState.cameraMode === 'first') firstPersonRig.getEmberWorldPos(startPos);
+  else playerAvatar.getEmberWorldPos(startPos);
+
+  multiplayer.broadcastEvent({ type: 'toss', hit: isHit, error, combo: nextCombo });
+
+  tossGame.launchThrow(startPos, error, isHit, (hit) => {
+    if (hit) {
+      tossState.combo = nextCombo;
+      if (tossState.combo > (appState.stats.bestTossCombo || 0)) {
+        appState.stats.bestTossCombo = tossState.combo;
+        saveState();
+      }
+      audio.playTossGoal(tossState.combo);
+      showSpeechBubble('player', `골인! ${tossState.combo}콤보 🔥`, 2800);
+      if (tossState.combo >= 3) {
+        appendChatMessage('', `🔥 재떨이 꽁초 슛 ${tossState.combo}연속 성공!`, true);
+      }
+      showToast(`🎯 나이스 슛! 연속 ${tossState.combo}콤보`, 1800);
+    } else {
+      tossState.combo = 0;
+      audio.playTossMiss();
+      showSpeechBubble('player', '아깝다...', 2000);
+    }
+    updateTossUI();
+  });
+}
+
+btnOpenToss.addEventListener('click', () => {
+  if (tossState.open) closeTossPanel();
+  else openTossPanel();
+});
+btnCloseToss.addEventListener('click', closeTossPanel);
+btnTossThrow.addEventListener('click', executeToss);
+
+// --- Rooftop Anonymous Guestbook ---
+const NOTE_COLORS = ['#fff2a6', '#c7f2e3', '#cfe5ff', '#ffd0d8', '#ffe2b8', '#e5d4ff'];
+const likedNotes = new Set();
+
+function renderGuestbook() {
+  guestbookGrid.innerHTML = '';
+  for (const note of appState.guestbook) {
+    const card = document.createElement('div');
+    card.className = 'note-card';
+    card.style.background = note.color || '#fff2a6';
+
+    const textEl = document.createElement('div');
+    textEl.className = 'note-text';
+    textEl.textContent = note.text;
+
+    const foot = document.createElement('div');
+    foot.className = 'note-foot';
+    const authorSpan = document.createElement('span');
+    authorSpan.textContent = note.author || '익명';
+
+    const likeBtn = document.createElement('button');
+    likeBtn.className = 'note-like-btn';
+    likeBtn.textContent = `${likedNotes.has(note.id) ? '♥' : '♡'} ${note.likes || 0}`;
+    likeBtn.addEventListener('click', () => {
+      if (likedNotes.has(note.id)) return;
+      likedNotes.add(note.id);
+      note.likes = (note.likes || 0) + 1;
+      saveState();
+      renderGuestbook();
+      audio.playGreetPop();
+    });
+
+    foot.append(authorSpan, likeBtn);
+    card.append(textEl, foot);
+    guestbookGrid.appendChild(card);
+  }
+}
+
+function openGuestbookModal() {
+  unlockAudioOnce();
+  drawerEl.classList.add('hidden');
+  renderGuestbook();
+  guestbookBackdrop.classList.remove('hidden');
+}
+
+btnOpenGuestbook.addEventListener('click', openGuestbookModal);
+btnCloseGuestbook.addEventListener('click', () => guestbookBackdrop.classList.add('hidden'));
+guestbookBackdrop.addEventListener('click', (e) => {
+  if (e.target === guestbookBackdrop) guestbookBackdrop.classList.add('hidden');
+});
+
+guestbookForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const txt = guestbookInput.value.trim().slice(0, 60);
+  if (!txt) return;
+  const note = {
+    id: `n_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    author: appState.profile.nickname || '익명',
+    text: txt,
+    likes: 1,
+    color: NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)],
+    ts: Date.now(),
+  };
+  appState.guestbook.unshift(note);
+  if (appState.guestbook.length > 30) appState.guestbook.length = 30;
+  saveState();
+  renderGuestbook();
+  multiplayer.broadcastEvent({ type: 'guestbook', note });
+  guestbookInput.value = '';
+  audio.playGreetPop();
+  showToast('옥상 게시판에 메모를 붙였어요 📝', 2000);
 });
 
 btnToggleStats.addEventListener('click', () => {
@@ -1218,31 +1496,71 @@ btnResetStats.addEventListener('click', () => {
   showToast('금연 기록을 초기화했어요', 1800);
 });
 
+function getRadioChannelLabel(id) {
+  const found = RADIO_CHANNELS.find((c) => c.id === id);
+  return found ? found.label : '노을 재즈';
+}
+
 function renderAudioUI() {
   iconSoundOn.classList.toggle('hidden', appState.audio.muted);
   iconSoundOff.classList.toggle('hidden', !appState.audio.muted);
   btnBgm.classList.toggle('active', appState.audio.bgmEnabled);
+  const chLabel = getRadioChannelLabel(appState.audio.bgmChannel);
+  btnBgm.title = appState.audio.bgmEnabled ? `Lo-fi 라디오: ${chLabel} (클릭해 채널 변경)` : 'Lo-fi 라디오 켜기';
   const dBgm = document.getElementById('btn-drawer-bgm');
   if (dBgm) {
     dBgm.classList.toggle('active', appState.audio.bgmEnabled);
-    dBgm.textContent = appState.audio.bgmEnabled ? 'Lo-fi BGM ON' : 'Lo-fi BGM OFF';
+    dBgm.textContent = appState.audio.bgmEnabled ? `라디오: ${chLabel}` : '라디오 OFF';
   }
+  document.querySelectorAll('[data-radio]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.radio === appState.audio.bgmChannel);
+  });
   sliderAmbient.value = String(appState.audio.ambientVolume);
   sliderSfx.value = String(appState.audio.sfxVolume);
   sliderBgm.value = String(appState.audio.bgmVolume);
 }
 
-function toggleBgm() {
+// Cycles OFF -> 노을 재즈 -> 심야 피아노 -> 새벽 시티팝 -> OFF
+function cycleRadio() {
   unlockAudioOnce();
-  appState.audio.bgmEnabled = !appState.audio.bgmEnabled;
-  audio.setBgmEnabled(appState.audio.bgmEnabled);
+  if (!appState.audio.bgmEnabled) {
+    appState.audio.bgmEnabled = true;
+    appState.audio.bgmChannel = RADIO_CHANNELS[0].id;
+    audio.setBgmChannel(appState.audio.bgmChannel);
+    audio.setBgmEnabled(true);
+    showToast(`Lo-fi 라디오 ON · ${RADIO_CHANNELS[0].label}`, 1900);
+  } else {
+    const idx = RADIO_CHANNELS.findIndex((c) => c.id === appState.audio.bgmChannel);
+    if (idx >= 0 && idx < RADIO_CHANNELS.length - 1) {
+      const next = RADIO_CHANNELS[idx + 1];
+      appState.audio.bgmChannel = next.id;
+      audio.setBgmChannel(next.id);
+      showToast(`라디오 채널 변경 · ${next.label}`, 1900);
+    } else {
+      appState.audio.bgmEnabled = false;
+      audio.setBgmEnabled(false);
+      showToast('Lo-fi 라디오를 껐어요', 1600);
+    }
+  }
   saveState();
   renderAudioUI();
-  showToast(appState.audio.bgmEnabled ? '잔잔한 Lo-fi BGM을 켰어요' : 'Lo-fi BGM을 껐어요', 1800);
 }
 
-btnBgm.addEventListener('click', toggleBgm);
-document.getElementById('btn-drawer-bgm').addEventListener('click', toggleBgm);
+btnBgm.addEventListener('click', cycleRadio);
+document.getElementById('btn-drawer-bgm').addEventListener('click', cycleRadio);
+
+document.querySelectorAll('[data-radio]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    unlockAudioOnce();
+    appState.audio.bgmChannel = btn.dataset.radio;
+    appState.audio.bgmEnabled = true;
+    audio.setBgmChannel(appState.audio.bgmChannel);
+    audio.setBgmEnabled(true);
+    saveState();
+    renderAudioUI();
+    showToast(`Lo-fi 라디오 · ${getRadioChannelLabel(appState.audio.bgmChannel)}`, 1800);
+  });
+});
 
 btnAudio.addEventListener('click', () => {
   unlockAudioOnce();
@@ -1631,9 +1949,25 @@ function animate() {
     }
   }
 
+  // Advance Ashtray Toss timing needle when mini-game is open
+  if (tossState.open) {
+    tossState.cooldown = Math.max(0, tossState.cooldown - dt);
+    const speed = 1.15 + Math.min(tossState.combo, 8) * 0.14;
+    tossState.needle += tossState.dir * speed * dt;
+    if (tossState.needle >= 1) {
+      tossState.needle = 1;
+      tossState.dir = -1;
+    } else if (tossState.needle <= 0) {
+      tossState.needle = 0;
+      tossState.dir = 1;
+    }
+    tossNeedleEl.style.left = `${tossState.needle * 100}%`;
+  }
+
   world.update(dt, elapsed);
   companions.update(dt, elapsed);
   multiplayer.update(dt, elapsed);
+  tossGame.update(dt);
   smokeSystem.update(dt, elapsed);
   updateSpeechBubbles(performance.now());
   updateNameplates(isFirstView);

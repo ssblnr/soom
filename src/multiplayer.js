@@ -28,6 +28,9 @@ export function createMultiplayerManager({
   onPeerCountChange,
   onToast,
   onGreetReceived,
+  onChatReceived,
+  onRemoteToss,
+  onGuestbookReceived,
 }) {
   const myId = `u_${Math.random().toString(36).slice(2, 10)}`;
 
@@ -163,11 +166,29 @@ export function createMultiplayerManager({
       smokeSystem.emitSweetSparkles(tmpPos, 8);
     } else if (ev.type === 'bubble' && ev.text) {
       p.avatar.triggerNod();
-      onShowBubble(`peer:${peerId}`, String(ev.text), 4500);
+      const txt = String(ev.text);
+      onShowBubble(`peer:${peerId}`, txt.slice(0, 22), 4500);
+      if (onChatReceived) onChatReceived(p.nickname, txt);
+    } else if (ev.type === 'lighterShare') {
+      p.avatar.triggerLighterFlame();
+      p.avatar.triggerNod();
+      onShowBubble(`peer:${peerId}`, '불 여기요 🔥', 3600);
+      if (onGreetReceived) onGreetReceived('lighterShare', p.nickname);
+    } else if (ev.type === 'cheers') {
+      p.avatar.triggerNod();
+      p.avatar.getMugTopWorldPos(tmpPos);
+      smokeSystem.emitSweetSparkles(tmpPos, 7);
+      onShowBubble(`peer:${peerId}`, '짠! ☕', 3600);
+      if (onGreetReceived) onGreetReceived('cheers', p.nickname);
+    } else if (ev.type === 'toss') {
+      p.avatar.triggerAshFlick();
+      if (onRemoteToss) onRemoteToss(p, ev);
+    } else if (ev.type === 'guestbook' && ev.note) {
+      if (onGuestbookReceived) onGuestbookReceived(ev.note);
     } else if (ev.type === 'greet') {
       p.avatar.triggerNod();
       onShowBubble(`peer:${peerId}`, `${p.nickname}: 안녕하세요 :)`, 3500);
-      if (onGreetReceived) onGreetReceived(p.nickname);
+      if (onGreetReceived) onGreetReceived('greet', p.nickname);
     }
   }
 
@@ -338,13 +359,27 @@ export function createMultiplayerManager({
     publish({ kind: 'event', id: myId, ev: payloadEv });
   }
 
-  function greetPeer(peerId) {
+  function interactWithPeer(peerId, myItem = 'classic') {
     const p = peers.get(peerId);
-    if (!p) return false;
+    if (!p) return null;
     p.avatar.triggerNod();
+
+    if (myItem === 'coffee') {
+      broadcastEvent({ type: 'cheers' }, peerId);
+      p.avatar.getMugTopWorldPos(tmpPos);
+      smokeSystem.emitSweetSparkles(tmpPos, 6);
+      onShowBubble(`peer:${peerId}`, `${p.nickname}님과 건배! ☕`, 3000);
+      return { action: 'cheers', nickname: p.nickname };
+    }
+    if (myItem === 'classic' || myItem === 'menthol' || myItem === 'cigar') {
+      p.avatar.triggerLighterFlame();
+      broadcastEvent({ type: 'lighterShare' }, peerId);
+      onShowBubble(`peer:${peerId}`, `${p.nickname}님께 불 빌려드림 🔥`, 3000);
+      return { action: 'lighterShare', nickname: p.nickname };
+    }
     broadcastEvent({ type: 'greet' }, peerId);
     onShowBubble(`peer:${peerId}`, `${p.nickname}님께 인사했어요 👋`, 2800);
-    return true;
+    return { action: 'greet', nickname: p.nickname };
   }
 
   function getBubbleAnchor(ownerId, target = new THREE.Vector3()) {
@@ -389,7 +424,7 @@ export function createMultiplayerManager({
     join,
     broadcastState,
     broadcastEvent,
-    greetPeer,
+    interactWithPeer,
     getBubbleAnchor,
     interactiveRoots,
     getPeersList: () => Array.from(peers.values()),

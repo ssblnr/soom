@@ -434,6 +434,7 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
     { x: 3.12, z: -0.92, r: 0.48 }, // Standing ashtray
     { x: 4.1, z: -0.3, r: 0.95 },   // Wooden bench
     { x: -3.35, z: -1.1, r: 0.52 }, // Potted plant
+    { x: -3.6, z: -0.42, r: 0.72 }, // Guestbook board
   ];
 
   function clampToRooftop(x, z) {
@@ -621,7 +622,7 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
   );
   rooftopGroup.add(wireLine);
 
-  // --- Standing Metal Ashtray ---
+  // --- Standing Metal Ashtray (clickable for Toss Mini-Game!) ---
   const ashtrayGroup = new THREE.Group();
   ashtrayGroup.position.set(3.12, 0.03, -0.92);
   rooftopGroup.add(ashtrayGroup);
@@ -669,6 +670,68 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
     stub.position.set((i - 1) * 0.05, 0.735, (i % 2 === 0 ? 1 : -1) * 0.035);
     ashtrayGroup.add(stub);
   }
+  ashtrayGroup.traverse((obj) => {
+    obj.userData.interactKind = 'ashtray';
+  });
+
+  // Subtle glowing target ring around ashtray top (pulses softly when aiming toss!)
+  const ashtrayTargetMat = new THREE.MeshBasicMaterial({
+    color: '#ffbe73',
+    transparent: true,
+    opacity: 0.16,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ashtrayTargetRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.24, 24), ashtrayTargetMat);
+  ashtrayTargetRing.rotation.x = -Math.PI / 2;
+  ashtrayTargetRing.position.set(3.12, 0.77, -0.92);
+  rooftopGroup.add(ashtrayTargetRing);
+
+  // --- Cozy 3D Rooftop Guestbook / Post-it Board (Left Side, clickable!) ---
+  const boardGroup = new THREE.Group();
+  boardGroup.position.set(-3.6, 0.03, -0.42);
+  boardGroup.rotation.y = 0.42;
+  rooftopGroup.add(boardGroup);
+
+  const boardWoodMat = new THREE.MeshStandardMaterial({ color: '#8f6c52', roughness: 0.8 });
+  const corkMat = new THREE.MeshStandardMaterial({ color: '#c9a67c', roughness: 0.92 });
+  for (const lx of [-0.42, 0.42]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.38, 0.06), boardWoodMat);
+    leg.position.set(lx, 0.69, 0);
+    leg.castShadow = true;
+    boardGroup.add(leg);
+  }
+  const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.74, 0.07), boardWoodMat);
+  boardFrame.position.set(0, 1.08, 0);
+  boardFrame.castShadow = true;
+  boardGroup.add(boardFrame);
+
+  const boardCork = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.62, 0.082), corkMat);
+  boardCork.position.set(0, 1.08, 0);
+  boardGroup.add(boardCork);
+
+  // Cute pastel post-it notes pinned on the board!
+  const noteColors = ['#fff2a6', '#ffd0d8', '#c7f2e3', '#cfe5ff', '#ffe2b8', '#e5d4ff'];
+  const noteOffsets = [
+    [-0.28, 1.22, 0.08],
+    [0.0, 1.24, -0.05],
+    [0.27, 1.2, 0.06],
+    [-0.24, 0.95, -0.07],
+    [0.05, 0.94, 0.05],
+    [0.3, 0.97, -0.04],
+  ];
+  noteOffsets.forEach(([nx, ny, rot], idx) => {
+    const note = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.17, 0.015),
+      new THREE.MeshStandardMaterial({ color: noteColors[idx % noteColors.length], roughness: 0.85 })
+    );
+    note.position.set(nx, ny, 0.045);
+    note.rotation.z = rot;
+    boardGroup.add(note);
+  });
+  boardGroup.traverse((obj) => {
+    obj.userData.interactKind = 'guestbook';
+  });
 
   // --- Wooden Bench (Right) ---
   const benchGroup = new THREE.Group();
@@ -769,6 +832,70 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
   const snowPoints = new THREE.Points(snowGeo, snowMat);
   scene.add(snowPoints);
 
+  // --- Ambient Sky Events: Shooting Star & Distant Blinking Night Airplane ---
+  const starTrailGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(-2.6, 0.95, 0),
+  ]);
+  const starTrailMat = new THREE.LineBasicMaterial({
+    color: '#fff8dc',
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const shootingStar = new THREE.Line(starTrailGeo, starTrailMat);
+  shootingStar.visible = false;
+  scene.add(shootingStar);
+
+  const skyEvent = {
+    starActive: false,
+    starAge: 0,
+    starDur: 1.3,
+    starStart: new THREE.Vector3(),
+    starVel: new THREE.Vector3(),
+    nextStarIn: 16 + Math.random() * 16,
+  };
+
+  // Distant airplane gliding calmly across the skyline with blinking red/white nav lights
+  const planeGroup = new THREE.Group();
+  const planeWhite = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 8, 8),
+    new THREE.MeshBasicMaterial({ color: '#ffffff' })
+  );
+  const planeRed = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 8, 8),
+    new THREE.MeshBasicMaterial({ color: '#ff4b5c' })
+  );
+  planeRed.position.x = -0.32;
+  planeGroup.add(planeWhite, planeRed);
+  planeGroup.position.set(-28, 12.5, -36);
+  scene.add(planeGroup);
+  let planeDir = 1;
+  let ashtrayHighlight = false;
+
+  function setAshtrayHighlight(active) {
+    ashtrayHighlight = Boolean(active);
+  }
+
+  function spawnShootingStar() {
+    const startX = -18 + Math.random() * 34;
+    const startY = 12 + Math.random() * 7;
+    const dirX = startX > 0 ? -1 : 1;
+    skyEvent.starStart.set(startX, startY, -38);
+    skyEvent.starVel.set(dirX * (16 + Math.random() * 6), -(5.5 + Math.random() * 2.5), 0);
+    // Orient tail opposite velocity
+    const tailEnd = skyEvent.starVel.clone().normalize().multiplyScalar(-3.2);
+    const posArr = starTrailGeo.getAttribute('position');
+    posArr.setXYZ(1, tailEnd.x, tailEnd.y, tailEnd.z);
+    posArr.needsUpdate = true;
+
+    shootingStar.position.copy(skyEvent.starStart);
+    shootingStar.visible = true;
+    skyEvent.starActive = true;
+    skyEvent.starAge = 0;
+    skyEvent.starDur = 1.15 + Math.random() * 0.45;
+  }
+
   // Mood transition state
   let targetMoodKey = initialMood;
   const current = {
@@ -863,6 +990,39 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
       sAttr.needsUpdate = true;
     }
 
+    // Ashtray subtle target pulse
+    ashtrayTargetMat.opacity = ashtrayHighlight
+      ? 0.55 + Math.sin(elapsed * 7) * 0.2
+      : 0.14 + Math.sin(elapsed * 2) * 0.04;
+    ashtrayTargetRing.scale.setScalar(ashtrayHighlight ? 1.15 + Math.sin(elapsed * 7) * 0.08 : 1);
+
+    // Shooting star ambient event
+    if (skyEvent.starActive) {
+      skyEvent.starAge += dt;
+      const t = skyEvent.starAge / skyEvent.starDur;
+      if (t >= 1) {
+        skyEvent.starActive = false;
+        shootingStar.visible = false;
+        skyEvent.nextStarIn = 22 + Math.random() * 24;
+      } else {
+        shootingStar.position.addScaledVector(skyEvent.starVel, dt);
+        starTrailMat.opacity = Math.sin(t * Math.PI) * 0.92;
+      }
+    } else {
+      skyEvent.nextStarIn -= dt;
+      if (skyEvent.nextStarIn <= 0) {
+        spawnShootingStar();
+      }
+    }
+
+    // Distant night airplane gliding peacefully across the horizon
+    planeGroup.position.x += planeDir * 1.15 * dt;
+    if (Math.abs(planeGroup.position.x) > 34) {
+      planeDir *= -1;
+      planeGroup.position.y = 10.5 + Math.random() * 5;
+    }
+    planeRed.visible = Math.sin(elapsed * 5.2) > 0.35;
+
     if (rainLines.visible) {
       const posAttr = rainGeo.getAttribute('position');
       const arr = posAttr.array;
@@ -894,7 +1054,10 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
     clearCustomBackdrop,
     showWalkMarker,
     clampToRooftop,
+    setAshtrayHighlight,
+    spawnShootingStar,
     floorHitMeshes,
+    interactiveProps: [ashtrayGroup, boardGroup],
     update,
     ashtrayTopWorldPos: new THREE.Vector3(3.12, 0.78, -0.92),
   };

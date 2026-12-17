@@ -58,6 +58,19 @@ export function normalizeItemId(itemId) {
   return ITEM_SKILLS.some((i) => i.id === itemId) ? itemId : 'classic';
 }
 
+export const RADIO_CHANNELS = [
+  { id: 'jazz', label: '노을 재즈' },
+  { id: 'piano', label: '심야 피아노' },
+  { id: 'citypop', label: '새벽 시티팝' },
+];
+
+export const DEFAULT_GUESTBOOK = [
+  { id: 'seed-1', author: '노을손님', text: '오늘 야근 끝났다... 다들 고생 많으셨어요', likes: 7, color: '#fff2a6', ts: 1 },
+  { id: 'seed-2', author: '금연4일차', text: '진짜 한 대 땡겨서 올라왔는데 여기 보며 참았다 🌿', likes: 12, color: '#c7f2e3', ts: 2 },
+  { id: 'seed-3', author: '새벽커피', text: '비 오는 밤 틀어놓고 일하니까 분위기 좋네요', likes: 5, color: '#cfe5ff', ts: 3 },
+  { id: 'seed-4', author: '구름멍', text: '오른쪽 재떨이 클릭해서 꽁초 슛 5콤보 성공함 ㅋㅋ', likes: 9, color: '#ffd0d8', ts: 4 },
+];
+
 export const PUFFS_PER_CIG = 8;
 export const PRICE_PER_CIG = 225; // KRW (~4,500원 / 20개비)
 
@@ -112,6 +125,7 @@ function createInitialState() {
       resistedCigarettes: 0,
       totalPuffs: 0,
       currentCigPuffs: 0,
+      bestTossCombo: 0,
       showStats: true,
       quitStartDate: '',
       dailyCigs: 10,
@@ -122,8 +136,10 @@ function createInitialState() {
       ambientVolume: 0.65,
       sfxVolume: 0.8,
       bgmEnabled: false,
+      bgmChannel: 'jazz',
       bgmVolume: 0.45,
     },
+    guestbook: structuredClone(DEFAULT_GUESTBOOK),
     profile: {
       nickname: pick(RANDOM_NICKNAMES),
       showAiCompanions: true,
@@ -156,6 +172,9 @@ function loadSavedState() {
       stats: { ...fresh.stats, ...(parsed.stats || {}) },
       audio: { ...fresh.audio, ...(parsed.audio || {}) },
       profile: mergedProfile,
+      guestbook: Array.isArray(parsed.guestbook) && parsed.guestbook.length > 0
+        ? parsed.guestbook
+        : fresh.guestbook,
     };
   } catch {
     return fresh;
