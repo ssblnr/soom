@@ -31,47 +31,64 @@
 <body>
   <canvas id="scene-canvas"></canvas>
 
-  <!-- 2D projected floating nameplates & speech bubbles above avatars -->
+  <!-- 2D projected floating nameplates & speech bubbles -->
   <div id="nameplates-layer" aria-hidden="true"></div>
   <div id="bubbles-layer" aria-hidden="true"></div>
 
   <!-- Soft vignette -->
   <div id="mood-overlay" aria-hidden="true"></div>
 
-  <!-- Minimalist HUD -->
+  <!-- Sleek Minimalist HUD -->
   <div id="hud">
     <!-- Top Bar -->
     <header class="top-bar">
       <div class="brand-cluster">
         <div class="brand-pill glass">
           <span class="brand-dot"></span>
-          <span class="brand-title">숨 soom</span>
+          <span class="brand-title">soom</span>
           <span class="brand-divider">·</span>
           <span id="mood-label" class="brand-sub">한강 노을</span>
         </div>
-        <button id="btn-room" class="presence-pill glass presence-btn" title="실시간 멀티플레이 방 & 친구 초대">
+
+        <button id="btn-room" class="presence-pill glass presence-btn" title="실시간 방 & 초대">
           <span class="presence-dot"></span>
-          <span id="presence-text">실시간 연결 중...</span>
-          <span class="invite-tag">🔗 초대</span>
+          <span id="presence-text">연결 중...</span>
+          <span class="invite-tag">초대</span>
         </button>
-        <button id="btn-timer" class="timer-pill glass" title="5분 옥상 휴식 타이머 시작/정지">
-          <span>⏱</span>
-          <span id="timer-text">5분 휴식</span>
+
+        <button id="btn-timer" class="timer-pill glass" title="5분 옥상 휴식 타이머">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>
+          <span id="timer-text">5분</span>
         </button>
       </div>
 
       <div class="top-actions">
         <div id="stats-pill" class="stats-pill glass">
-          <button id="btn-open-dashboard" class="stats-open-btn" title="금연 리포트 & 해금 보기">
-            <span class="stats-icon">🌿</span>
-            <span id="stats-text">참은 개비 0 · ₩0</span>
+          <button id="btn-open-dashboard" class="stats-open-btn" title="금연 리포트 & 해금 보상">
+            <span class="stats-leaf"></span>
+            <span id="stats-text">참음 0 · ₩0</span>
           </button>
-          <button id="btn-toggle-stats" class="icon-mini-btn" title="금연 기록 숨기기" aria-label="금연 기록 숨기기">👁</button>
+          <button id="btn-toggle-stats" class="icon-mini-btn" title="기록 숨기기" aria-label="기록 숨기기">
+            <svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
         </div>
-        <button id="btn-show-stats-collapsed" class="icon-btn glass hidden" title="금연 기록 보기" aria-label="금연 기록 보기">🌿</button>
-        <button id="btn-bgm" class="icon-btn glass" title="Lo-fi BGM 켜기/끄기" aria-label="Lo-fi BGM 켜기/끄기">🎵</button>
-        <button id="btn-audio" class="icon-btn glass" title="전체 소리 켜기/끄기" aria-label="전체 소리 켜기/끄기">🔊</button>
-        <button id="btn-customize" class="icon-btn glass" title="아바타 & 설정" aria-label="아바타 및 설정">🎨</button>
+
+        <button id="btn-show-stats-collapsed" class="icon-btn glass hidden" title="금연 기록 보기" aria-label="금연 기록 보기">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+        </button>
+
+        <button id="btn-bgm" class="icon-btn glass" title="Lo-fi BGM" aria-label="Lo-fi BGM">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </button>
+
+        <button id="btn-audio" class="icon-btn glass" title="사운드 켜기/끄기" aria-label="사운드 켜기/끄기">
+          <svg id="icon-sound-on" class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="icon-sound-off" class="ui-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+
+        <button id="btn-customize" class="icon-btn glass" title="아바타 & 설정" aria-label="아바타 및 설정">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        </button>
       </div>
     </header>
 
@@ -82,45 +99,54 @@
     <div id="room-popover" class="room-popover glass hidden" aria-label="실시간 멀티플레이 방 설정">
       <div class="room-pop-header">
         <div>
-          <strong id="room-name-label">🌐 공개 옥상</strong>
+          <strong id="room-name-label">공개 옥상</strong>
           <span id="room-status-sub" class="room-status-sub">같은 주소로 접속하면 실시간으로 만나요</span>
         </div>
         <button id="btn-close-room" class="icon-mini-btn" aria-label="닫기">✕</button>
       </div>
       <div class="room-nick-row">
-        <label for="input-nickname">내 닉네임</label>
-        <input id="input-nickname" type="text" maxlength="10" placeholder="익명의 동행" autocomplete="off" />
+        <label for="input-nickname">닉네임</label>
+        <input id="input-nickname" type="text" maxlength="10" placeholder="닉네임" autocomplete="off" />
       </div>
       <div class="room-actions-col">
-        <button id="btn-copy-invite" class="choice-btn active">📋 현재 옥상 링크 복사</button>
-        <button id="btn-create-private" class="choice-btn">🔒 친구 전용 비공개 방 만들기</button>
-        <button id="btn-join-public" class="choice-btn hidden">🌐 공개 옥상으로 돌아가기</button>
+        <button id="btn-copy-invite" class="choice-btn active">현재 옥상 링크 복사</button>
+        <button id="btn-create-private" class="choice-btn">친구 전용 비공개 방 만들기</button>
+        <button id="btn-join-public" class="choice-btn hidden">공개 옥상으로 돌아가기</button>
       </div>
       <label class="room-toggle-row">
         <input id="check-ai-companions" type="checkbox" checked />
-        <span>벤치 옥상 고양이 함께 보기 🐱</span>
+        <span>벤치 옥상 고양이 함께 보기</span>
       </label>
     </div>
 
     <!-- Bottom Controls -->
     <footer class="bottom-bar">
-      <!-- Quick Mood & View Pills -->
+      <!-- Quick Mood, View & Bubble Bar -->
       <div class="quick-row">
         <div class="segmented glass" role="group" aria-label="분위기 선택">
-          <button class="seg-btn active" data-mood="sunset">🌇 노을</button>
-          <button class="seg-btn" data-mood="night">🌙 심야</button>
-          <button class="seg-btn" data-mood="rainy">🌧 비</button>
-          <button class="seg-btn" data-mood="ocean">🌊 바다</button>
-          <button class="seg-btn" data-mood="snow">❄️ 눈</button>
+          <button class="seg-btn active" data-mood="sunset">노을</button>
+          <button class="seg-btn" data-mood="night">심야</button>
+          <button class="seg-btn" data-mood="rainy">비</button>
+          <button class="seg-btn" data-mood="ocean">바다</button>
+          <button class="seg-btn" data-mood="snow">눈</button>
         </div>
 
         <button id="btn-camera" class="pill-btn glass" title="시점 전환 (V)">
-          <span id="camera-label">👀 3인칭 동행</span>
+          <span id="camera-label">3인칭</span>
         </button>
 
-        <button id="btn-bubble-menu" class="pill-btn glass" title="조용한 한마디 띄우기">
-          💬 한마디
+        <button id="btn-skill-menu" class="pill-btn glass" title="담배 종류 / 스킬 선택">
+          <span id="skill-menu-label">연초 ▾</span>
         </button>
+
+        <button id="btn-bubble-menu" class="pill-btn glass" title="한마디 띄우기">
+          한마디
+        </button>
+      </div>
+
+      <!-- Quick Cigarette/Item Skill Picker Popover -->
+      <div id="skill-popover" class="skill-popover glass hidden">
+        <div class="skill-grid" id="skill-quick-grid"></div>
       </div>
 
       <!-- Quick Speech Bubble Picker Popover -->
@@ -131,7 +157,7 @@
           <button class="bubble-chip" data-msg="잠깐 멍...">잠깐 멍...</button>
           <button class="bubble-chip" data-msg="잘 참고 있다">잘 참고 있다</button>
           <button class="bubble-chip" data-msg="노을 예쁘네">노을 예쁘네</button>
-          <button class="bubble-chip" data-msg="☕">☕</button>
+          <button class="bubble-chip" data-msg="커피 한 잔">커피 한 잔</button>
         </div>
         <form id="bubble-custom-form" class="bubble-custom-form">
           <input id="bubble-custom-input" type="text" maxlength="16" placeholder="짧은 한마디 (최대 16자)" autocomplete="off" />
@@ -141,8 +167,8 @@
 
       <!-- Main Puff / Breathing Action Control -->
       <div class="action-cluster">
-        <button id="btn-secondary-action" class="side-action-btn glass" title="재 털기">
-          ✨ 재 털기
+        <button id="btn-secondary-action" class="side-action-btn glass" title="재 털기 / 캡슐">
+          재 털기
         </button>
 
         <div class="puff-wrapper">
@@ -152,16 +178,16 @@
               <circle id="ring-progress" class="ring-progress" cx="60" cy="60" r="52" />
             </svg>
             <div class="puff-inner">
-              <span id="puff-icon" class="puff-icon">🚬</span>
+              <span id="puff-skill-tag" class="puff-skill-tag">연초</span>
               <span id="puff-label" class="puff-label">꾹 누르기</span>
             </div>
           </button>
-          <div id="breath-hint" class="breath-hint">WASD·바닥 클릭 이동 · Space 한 모금 · 캐릭터 클릭 인사</div>
+          <div id="breath-hint" class="breath-hint">WASD·바닥 클릭 이동 · Space 한 모금 · V 시점</div>
           <div id="cig-pips" class="cig-pips" aria-label="남은 모금"></div>
         </div>
 
-        <button id="btn-new-cig" class="side-action-btn glass" title="새 개비 꺼내기 (라이터 불꽃)">
-          🔥 새 개비
+        <button id="btn-new-cig" class="side-action-btn glass" title="새 개비 불 붙이기">
+          새 개비
         </button>
       </div>
     </footer>
@@ -170,24 +196,21 @@
   <!-- Customize & Settings Drawer -->
   <aside id="drawer" class="drawer glass hidden" aria-label="아바타 및 설정">
     <div class="drawer-header">
-      <h2>내 아바타 & 설정</h2>
+      <h2>아바타 & 설정</h2>
       <button id="btn-close-drawer" class="icon-mini-btn" aria-label="닫기">✕</button>
     </div>
 
     <div class="drawer-section">
-      <label class="section-label">손에 든 아이템</label>
-      <div class="item-toggle">
-        <button class="choice-btn active" data-item="cigarette">🚬 담배 (대리만족)</button>
-        <button class="choice-btn" data-item="coffee">☕ 따뜻한 커피</button>
-      </div>
+      <label class="section-label">담배 종류 & 아이템 (스킬)</label>
+      <div id="drawer-skill-grid" class="skill-grid compact"></div>
     </div>
 
     <div class="drawer-section">
       <label class="section-label">옷 스타일</label>
       <div class="hat-toggle">
-        <button class="choice-btn active" data-outfit="hoodie">🧥 후드</button>
-        <button class="choice-btn" data-outfit="scarf">🧣 목도리</button>
-        <button class="choice-btn" data-outfit="jacket">⚾ 자켓</button>
+        <button class="choice-btn active" data-outfit="hoodie">후드</button>
+        <button class="choice-btn" data-outfit="scarf">목도리</button>
+        <button class="choice-btn" data-outfit="jacket">자켓</button>
       </div>
     </div>
 
@@ -204,9 +227,9 @@
     <div class="drawer-section">
       <label class="section-label">모자 스타일</label>
       <div class="hat-toggle">
-        <button class="choice-btn active" data-hat="cap">🧢 볼캡</button>
-        <button class="choice-btn" data-hat="beanie">🧶 비니</button>
-        <button class="choice-btn" data-hat="none">🙂 없음</button>
+        <button class="choice-btn active" data-hat="cap">볼캡</button>
+        <button class="choice-btn" data-hat="beanie">비니</button>
+        <button class="choice-btn" data-hat="none">없음</button>
       </div>
     </div>
 
@@ -219,16 +242,16 @@
       <label class="section-label">액세서리 (해금 보상)</label>
       <div class="acc-grid">
         <button class="choice-btn active" data-accessory="none">없음</button>
-        <button class="choice-btn" data-accessory="headphones">🎧 헤드폰</button>
-        <button class="choice-btn" data-accessory="sunglasses">🕶 선글라스</button>
-        <button class="choice-btn" data-accessory="catEars">🐱 고양이 귀</button>
+        <button class="choice-btn" data-accessory="headphones">헤드폰</button>
+        <button class="choice-btn" data-accessory="sunglasses">선글라스</button>
+        <button class="choice-btn" data-accessory="catEars">고양이 귀</button>
       </div>
     </div>
 
     <div class="drawer-section">
       <label class="section-label">배경 뷰 커스텀</label>
       <div class="custom-bg-row">
-        <label for="input-custom-bg" class="choice-btn upload-btn">🖼 내 사진 올리기</label>
+        <label for="input-custom-bg" class="choice-btn upload-btn">내 사진 올리기</label>
         <input id="input-custom-bg" type="file" accept="image/*" class="hidden" />
         <button id="btn-clear-custom-bg" class="choice-btn hidden">기본 뷰 복원</button>
       </div>
@@ -237,11 +260,11 @@
     <div class="drawer-section">
       <label class="section-label">사운드 볼륨</label>
       <div class="slider-row">
-        <span>바람/비/파도</span>
+        <span>바람·비·파도</span>
         <input id="slider-ambient" type="range" min="0" max="1" step="0.05" value="0.65" />
       </div>
       <div class="slider-row">
-        <span>라이터/호흡음</span>
+        <span>라이터·호흡음</span>
         <input id="slider-sfx" type="range" min="0" max="1" step="0.05" value="0.8" />
       </div>
       <div class="slider-row">
@@ -262,7 +285,7 @@
         </div>
       </div>
       <div class="drawer-footer-actions">
-        <button id="btn-open-dashboard-drawer" class="text-link-btn">🌿 금연 리포트 열기</button>
+        <button id="btn-open-dashboard-drawer" class="text-link-btn">금연 리포트 열기</button>
         <button id="btn-reset-stats" class="text-danger-btn">기록 초기화</button>
       </div>
     </div>
@@ -273,13 +296,12 @@
     <section class="modal-card glass" role="dialog" aria-modal="true" aria-label="금연 리포트 및 해금 보상">
       <div class="modal-header">
         <div>
-          <h2>🌿 나의 금연 리포트</h2>
+          <h2>나의 금연 리포트</h2>
           <p class="modal-sub">잠깐 옥상에 올라와 참아낸 순간들이 쌓이고 있어요</p>
         </div>
         <button id="btn-close-modal" class="icon-mini-btn modal-close" aria-label="닫기">✕</button>
       </div>
 
-      <!-- Quit Start Date & Summary -->
       <div class="modal-grid-top">
         <div class="summary-box">
           <span class="summary-label">금연 경과</span>
@@ -303,17 +325,15 @@
         </select>
       </div>
 
-      <!-- Health Recovery Milestones -->
       <div class="modal-section">
         <h3>신체 회복 마일스톤</h3>
         <div id="milestones-list" class="milestones-list"></div>
       </div>
 
-      <!-- Unlockable Views & Accessories -->
       <div class="modal-section">
         <div class="unlock-header">
           <h3>수집 & 해금 보상</h3>
-          <button id="btn-preview-unlocks" class="preview-toggle-btn">✨ 체험용 전체 미리보기 OFF</button>
+          <button id="btn-preview-unlocks" class="preview-toggle-btn">전체 미리보기 OFF</button>
         </div>
         <div id="unlocks-list" class="unlocks-list"></div>
       </div>
@@ -322,7 +342,7 @@
 
   <!-- First-visit gentle welcome hint -->
   <div id="audio-prompt" class="audio-prompt glass">
-    <span>🎧 화면을 클릭하거나 <strong>Space</strong>를 누르면 바람 소리와 함께 시작해요</span>
+    <span>화면을 클릭하거나 <strong>Space</strong>를 누르면 바람 소리와 함께 시작해요</span>
   </div>
 
   <script type="module" src="./src/main.js"></script>

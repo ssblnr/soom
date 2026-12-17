@@ -109,6 +109,59 @@ function mulberry32(seed) {
   };
 }
 
+function createConcreteTileTexture() {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = '#c2c5ce';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle fine concrete grain
+  for (let i = 0; i < 3200; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const v = 175 + Math.floor(Math.random() * 44);
+    ctx.fillStyle = `rgba(${v}, ${v + 2}, ${v + 6}, 0.22)`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Soft tile bevel edge border
+  ctx.strokeStyle = 'rgba(72, 76, 92, 0.28)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, size - 6, size - 6);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(7, 7, size - 14, size - 14);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createGlowHaloTexture(hexColor = '#ffcf86') {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  const col = new THREE.Color(hexColor);
+  const r = Math.round(col.r * 255);
+  const g = Math.round(col.g * 255);
+  const b = Math.round(col.b * 255);
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, `rgba(255, 250, 235, 0.9)`);
+  grad.addColorStop(0.28, `rgba(${r}, ${g}, ${b}, 0.45)`);
+  grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function createRooftopWorld(scene, initialMood = 'sunset') {
   const initial = MOOD_PRESETS[initialMood] || MOOD_PRESETS.sunset;
 
@@ -336,8 +389,10 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
   floorBase.receiveShadow = true;
   rooftopGroup.add(floorBase);
 
+  const tileTex = createConcreteTileTexture();
   const tileMat = new THREE.MeshStandardMaterial({
-    color: '#c4c8d1',
+    color: '#d4d7df',
+    map: tileTex,
     roughness: initial.tileRoughness,
     metalness: 0.06,
   });
@@ -513,6 +568,58 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
   lampLight.castShadow = true;
   lampLight.shadow.mapSize.set(512, 512);
   rooftopGroup.add(lampLight);
+
+  // Soft glowing halo sprite around the lamp lantern
+  const lampHaloTex = createGlowHaloTexture('#ffca7a');
+  const lampHaloMat = new THREE.SpriteMaterial({
+    map: lampHaloTex,
+    transparent: true,
+    opacity: 0.65,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const lampHalo = new THREE.Sprite(lampHaloMat);
+  lampHalo.position.set(2.55, 2.64, -1.22);
+  lampHalo.scale.setScalar(1.7);
+  rooftopGroup.add(lampHalo);
+
+  // --- Cozy Warm Fairy String Lights draped along the front railing! ---
+  const bulbGeo = new THREE.SphereGeometry(0.032, 10, 10);
+  const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffe6b0' });
+  const bulbHaloMat = new THREE.SpriteMaterial({
+    map: lampHaloTex,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const bulbSprites = [];
+  const wirePoints = [];
+  for (let i = 0; i <= 36; i++) {
+    const t = i / 36;
+    const x = THREE.MathUtils.lerp(-5.3, 5.3, t);
+    // Gentle festoon sag between railing posts
+    const sag = Math.abs(Math.sin(t * Math.PI * 8)) * 0.14;
+    const y = 1.04 - sag;
+    const z = -1.61;
+    wirePoints.push(new THREE.Vector3(x, y, z));
+    if (i % 3 === 1) {
+      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+      bulb.position.set(x, y - 0.025, z);
+      rooftopGroup.add(bulb);
+      const glow = new THREE.Sprite(bulbHaloMat);
+      glow.position.set(x, y - 0.025, z);
+      glow.scale.setScalar(0.32);
+      rooftopGroup.add(glow);
+      bulbSprites.push(glow);
+    }
+  }
+  const wireGeo = new THREE.BufferGeometry().setFromPoints(wirePoints);
+  const wireLine = new THREE.Line(
+    wireGeo,
+    new THREE.LineBasicMaterial({ color: '#3b3e4a', transparent: true, opacity: 0.7 })
+  );
+  rooftopGroup.add(wireLine);
 
   // --- Standing Metal Ashtray ---
   const ashtrayGroup = new THREE.Group();
@@ -716,6 +823,9 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
 
     current.lampIntensity = THREE.MathUtils.lerp(current.lampIntensity, preset.lampIntensity, lerpRate);
     lampLight.intensity = current.lampIntensity + Math.sin(elapsed * 2.1) * 0.08;
+    const nightBoost = THREE.MathUtils.clamp((current.lampIntensity - 1.5) / 3.2, 0.35, 1.0);
+    lampHaloMat.opacity = 0.35 + nightBoost * 0.48 + Math.sin(elapsed * 2.1) * 0.03;
+    bulbHaloMat.opacity = 0.25 + nightBoost * 0.55;
 
     current.tileRoughness = THREE.MathUtils.lerp(current.tileRoughness, preset.tileRoughness, lerpRate);
     tileMat.roughness = current.tileRoughness;

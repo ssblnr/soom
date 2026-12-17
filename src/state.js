@@ -30,6 +30,25 @@ const RANDOM_NICKNAMES = [
   '느린호흡',
 ];
 
+export const ITEM_SKILLS = [
+  { id: 'classic', label: '클래식 연초', short: '연초', skill: '은은한 긴 연기', isSmoke: true },
+  { id: 'menthol', label: '멘솔 캡슐', short: '멘솔', skill: '톡! 민트 연기', isSmoke: true },
+  { id: 'vape', label: '베이프 전담', short: '베이프', skill: '폭풍 구름 연기', isSmoke: true },
+  { id: 'cigar', label: '시가', short: '시가', skill: '도넛 연기 링', isSmoke: true },
+  { id: 'lollipop', label: '막대사탕', short: '사탕', skill: '금연 반짝이', isSmoke: false },
+  { id: 'coffee', label: '따뜻한 커피', short: '커피', skill: '포근한 김', isSmoke: false },
+];
+
+export function isSmokeItem(itemId) {
+  const found = ITEM_SKILLS.find((i) => i.id === itemId);
+  return found ? found.isSmoke : itemId === 'cigarette';
+}
+
+export function normalizeItemId(itemId) {
+  if (itemId === 'cigarette') return 'classic';
+  return ITEM_SKILLS.some((i) => i.id === itemId) ? itemId : 'classic';
+}
+
 export const PUFFS_PER_CIG = 8;
 export const PRICE_PER_CIG = 225; // KRW (~4,500원 / 20개비)
 
@@ -76,7 +95,7 @@ function createInitialState() {
       pantsColor: pick(PANTS_PALETTE).hex,
       hatType: pick(hatChoices), // 'cap' | 'beanie' | 'none'
       hatColor: pick(PALETTE).hex,
-      item: 'cigarette',
+      item: 'classic', // 'classic' | 'menthol' | 'vape' | 'cigar' | 'lollipop' | 'coffee'
       accessory: 'none',
     },
     stats: {
@@ -113,10 +132,12 @@ function loadSavedState() {
     if (!mergedProfile.nickname || mergedProfile.nickname === '익명의 동행') {
       mergedProfile.nickname = fresh.profile.nickname;
     }
+    const mergedAvatar = { ...fresh.avatar, ...(parsed.avatar || {}) };
+    mergedAvatar.item = normalizeItemId(mergedAvatar.item);
     return {
       ...fresh,
       ...parsed,
-      avatar: { ...fresh.avatar, ...(parsed.avatar || {}) },
+      avatar: mergedAvatar,
       stats: { ...fresh.stats, ...(parsed.stats || {}) },
       audio: { ...fresh.audio, ...(parsed.audio || {}) },
       profile: mergedProfile,

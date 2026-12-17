@@ -397,10 +397,14 @@ export function createAudioEngine(initialSettings) {
     pop.stop(now + 0.06);
   }
 
-  function startInhale(isCoffee = false) {
+  function startInhale(itemType = 'classic') {
     init();
     if (!ctx || !sfxBus) return;
     stopInhale();
+
+    const isQuiet = itemType === 'coffee' || itemType === 'lollipop';
+    const isVape = itemType === 'vape';
+    const isCigar = itemType === 'cigar';
 
     const now = ctx.currentTime;
     const src = ctx.createBufferSource();
@@ -409,13 +413,23 @@ export function createAudioEngine(initialSettings) {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(isCoffee ? 540 : 880, now);
-    filter.frequency.linearRampToValueAtTime(isCoffee ? 420 : 1250, now + 2.2);
-    filter.Q.value = isCoffee ? 1.8 : 1.1;
+    if (isVape) {
+      filter.frequency.setValueAtTime(1600, now);
+      filter.frequency.linearRampToValueAtTime(2200, now + 2.2);
+      filter.Q.value = 1.4;
+    } else if (isCigar) {
+      filter.frequency.setValueAtTime(640, now);
+      filter.frequency.linearRampToValueAtTime(920, now + 2.2);
+      filter.Q.value = 1.0;
+    } else {
+      filter.frequency.setValueAtTime(isQuiet ? 540 : 880, now);
+      filter.frequency.linearRampToValueAtTime(isQuiet ? 420 : 1250, now + 2.2);
+      filter.Q.value = isQuiet ? 1.8 : 1.1;
+    }
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(isCoffee ? 0.16 : 0.24, now + 0.25);
+    gain.gain.linearRampToValueAtTime(isQuiet ? 0.14 : isVape ? 0.2 : 0.24, now + 0.25);
 
     src.connect(filter);
     filter.connect(gain);
@@ -424,7 +438,7 @@ export function createAudioEngine(initialSettings) {
 
     inhaleNodes = { src, gain };
 
-    if (!isCoffee) {
+    if (!isQuiet && !isVape) {
       const schedulePop = () => {
         if (!inhaleNodes) return;
         triggerEmberPop();
@@ -551,6 +565,61 @@ export function createAudioEngine(initialSettings) {
     osc.stop(now + 0.32);
   }
 
+  // Refreshing '톡!' menthol capsule snap + icy chime
+  function playCapsulePop() {
+    init();
+    if (!ctx || !sfxBus) return;
+    const now = ctx.currentTime;
+
+    const snap = ctx.createOscillator();
+    snap.type = 'triangle';
+    snap.frequency.setValueAtTime(1450, now);
+    snap.frequency.exponentialRampToValueAtTime(320, now + 0.045);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.28, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    snap.connect(sg);
+    sg.connect(sfxBus);
+    snap.start(now);
+    snap.stop(now + 0.06);
+
+    [1174.66, 1567.98].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const g = ctx.createGain();
+      const t = now + 0.03 + i * 0.05;
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.08, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.35);
+      osc.connect(g);
+      g.connect(sfxBus);
+      osc.start(t);
+      osc.stop(t + 0.38);
+    });
+  }
+
+  // Cute sweet sparkle chime for lollipop
+  function playSweetSparkle() {
+    init();
+    if (!ctx || !sfxBus) return;
+    const now = ctx.currentTime;
+    [880, 1108.73, 1318.51].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const g = ctx.createGain();
+      const t = now + i * 0.06;
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.07, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.4);
+      osc.connect(g);
+      g.connect(sfxBus);
+      osc.start(t);
+      osc.stop(t + 0.42);
+    });
+  }
+
   function playFinishChime() {
     init();
     if (!ctx || !sfxBus) return;
@@ -613,6 +682,8 @@ export function createAudioEngine(initialSettings) {
     playAshTap,
     playGreetPop,
     playCatMeow,
+    playCapsulePop,
+    playSweetSparkle,
     playFinishChime,
     playTimerBell,
   };

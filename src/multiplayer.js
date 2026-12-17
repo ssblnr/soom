@@ -134,6 +134,7 @@ export function createMultiplayerManager({
 
     if (ev.type === 'exhale') {
       const charge = ev.charge || 0.8;
+      const style = ev.style || p.item || 'classic';
       p.isPuffing = false;
       p.avatar.triggerExhaleTilt(1.1 + charge * 0.75);
       smokeSystem.startExhaleStream(
@@ -142,7 +143,8 @@ export function createMultiplayerManager({
           out
             .set(0, 0.38, -1)
             .applyAxisAngle(new THREE.Vector3(0, 1, 0), p.avatar.root.rotation.y),
-        charge
+        charge,
+        style
       );
     } else if (ev.type === 'lighter') {
       p.avatar.triggerLighterFlame();
@@ -152,6 +154,13 @@ export function createMultiplayerManager({
       p.avatar.triggerAshFlick();
       p.avatar.getEmberWorldPos(tmpPos);
       smokeSystem.emitAshSparks(tmpPos, 6);
+    } else if (ev.type === 'capsule') {
+      p.avatar.triggerAshFlick();
+      p.avatar.getEmberWorldPos(tmpPos);
+      smokeSystem.emitMintBurst(tmpPos, 10);
+    } else if (ev.type === 'sparkle') {
+      p.avatar.getEmberWorldPos(tmpPos);
+      smokeSystem.emitSweetSparkles(tmpPos, 8);
     } else if (ev.type === 'bubble' && ev.text) {
       p.avatar.triggerNod();
       onShowBubble(`peer:${peerId}`, String(ev.text), 4500);
@@ -361,14 +370,16 @@ export function createMultiplayerManager({
 
       p.wispTimer -= dt;
       if (p.wispTimer <= 0) {
-        if (p.item === 'cigarette') {
+        if (p.item === 'classic' || p.item === 'cigarette' || p.item === 'menthol' || p.item === 'cigar') {
           p.avatar.getEmberWorldPos(tmpPos);
-          smokeSystem.emitIdleWisp(tmpPos);
+          smokeSystem.emitIdleWisp(tmpPos, p.item === 'menthol' ? '#d8fff4' : '#f4f2fa');
           p.wispTimer = p.isPuffing ? 0.22 : 0.52;
-        } else {
+        } else if (p.item === 'coffee') {
           p.avatar.getMugTopWorldPos(tmpPos);
           smokeSystem.emitSteam(tmpPos);
           p.wispTimer = 0.72;
+        } else {
+          p.wispTimer = 0.8;
         }
       }
     }

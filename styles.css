@@ -138,6 +138,88 @@ body {
   }
 }
 
+.ui-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.ui-icon-sm {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+
+.stats-leaf {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-mint);
+  box-shadow: 0 0 8px var(--accent-mint);
+}
+
+.skill-popover {
+  pointer-events: auto;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--glass-bg-strong);
+  max-width: 360px;
+  width: calc(100vw - 36px);
+}
+
+.skill-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.skill-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 8px 10px;
+  color: var(--text-main);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.16s ease;
+}
+
+.skill-card:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.skill-card.active {
+  background: rgba(255, 159, 104, 0.22);
+  border-color: rgba(255, 159, 104, 0.6);
+}
+
+.skill-card strong {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.skill-card span {
+  font-size: 10.5px;
+  color: var(--text-soft);
+}
+
+.puff-skill-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--accent-warm);
+  text-transform: uppercase;
+}
+
+.puff-btn.exhaling .puff-skill-tag {
+  color: var(--accent-mint);
+}
+
 .glass {
   background: var(--glass-bg);
   backdrop-filter: blur(14px);
