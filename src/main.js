@@ -14,7 +14,14 @@ import { createRooftopWorld, getMoodLabel } from './scene.js';
 import { createBlockyAvatar, createFirstPersonRig } from './avatar.js';
 import { createSmokeSystem } from './smoke.js';
 import { createCompanionsManager } from './companions.js';
+import { createMultiplayerManager } from './multiplayer.js';
 import { createAudioEngine } from './audio.js';
+
+function lerpAngle(a, b, t) {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
 
 // --- Renderer & Scene Setup ---
 const canvas = document.getElementById('scene-canvas');
@@ -41,10 +48,19 @@ const world = createRooftopWorld(scene, appState.mood);
 const smokeSystem = createSmokeSystem(scene);
 const audio = createAudioEngine(appState.audio);
 
-// Player Avatar (center slot along the railing)
+// Player Avatar (slightly randomized start X near center so multiplayer joiners don't overlap)
 const playerAvatar = createBlockyAvatar(appState.avatar);
-playerAvatar.root.position.set(0, 0.03, -1.12);
+const initialSpawnX = (Math.random() - 0.5) * 0.9;
+playerAvatar.root.position.set(initialSpawnX, 0.03, -1.08);
 scene.add(playerAvatar.root);
+
+// Player Movement State
+const playerMove = {
+  target: null, // { x, z } when click-to-walk active
+  isWalking: false,
+  speed: 2.15,
+};
+const keysDown = new Set();
 
 // 1st-person cute blocky hand rig attached to camera
 const firstPersonRig = createFirstPersonRig();
@@ -57,7 +73,7 @@ const bubblesLayer = document.getElementById('bubbles-layer');
 const activeBubbles = new Map();
 
 function showSpeechBubble(ownerId, text, durationMs = 4000) {
-  const clean = text.trim().slice(0, 18);
+  const clean = text.trim().slice(0, 24);
   if (!clean) return;
 
   const existing = activeBubbles.get(ownerId);
@@ -78,8 +94,6 @@ function showSpeechBubble(ownerId, text, durationMs = 4000) {
   });
 }
 
-const companions = createCompanionsManager(scene, smokeSystem, showSpeechBubble);
-
 // --- Toast Notification ---
 const toastEl = document.getElementById('toast');
 let toastTimeout = null;
@@ -92,18 +106,110 @@ function showToast(message, durationMs = 2800) {
   }, durationMs);
 }
 
-// --- Raycaster for Click-to-Greet Quiet Companions ---
+// --- AI Companions & Real-Time Multiplayer ---
+const companions = createCompanionsManager(scene, smokeSystem, showSpeechBubble);
+companions.setVisible(appState.profile.showAiCompanions);
+
+const presenceTextEl = document.getElementById('presence-text');
+const roomNameLabelEl = document.getElementById('room-name-label');
+const roomStatusSubEl = document.getElementById('room-status-sub');
+const btnJoinPublic = document.getElementById('btn-join-public');
+
+function getLocalMultiplayerState() {
+  return {
+    x: Number(playerAvatar.root.position.x.toFixed(3)),
+    z: Number(playerAvatar.root.position.z.toFixed(3)),
+    rotY: Number(playerAvatar.root.rotation.y.toFixed(3)),
+    isWalking: playerMove.isWalking,
+    isPuffing: breath.phase === 'inhale',
+    avatar: { ...appState.avatar },
+    nickname: appState.profile.nickname || '익명의 동행',
+  };
+}
+
+function updatePresenceUI(peerCount, status) {
+  const realTotal = peerCount + 1;
+  const aiCount = companions.getCount();
+  if (status === 'connecting') {
+    presenceTextEl.textContent = '실시간 연결 중...';
+  } else if (status === 'offline') {
+    presenceTextEl.textContent = `${1 + aiCount}명 (오프라인)`;
+  } else if (peerCount > 0) {
+    presenceTextEl.textContent =
+      aiCount > 0 ? `실시간 ${realTotal}명 (+AI ${aiCount})` : `실시간 ${realTotal}명 동행 중`;
+  } else {
+    presenceTextEl.textContent = aiCount > 0 ? `실시간 대기 · 동행 ${1 + aiCount}명` : '실시간 1명 (대기 중)';
+  }
+
+  const roomId = multiplayer.getRoomId();
+  const isPublic = roomId === 'public';
+  roomNameLabelEl.textContent = isPublic ? '🌐 공개 옥상' : `🔒 비공개 방 (${roomId})`;
+  roomStatusSubEl.textContent =
+    status === 'offline'
+      ? '네트워크 연결 후 실시간 동행이 활성화됩니다'
+      : `현재 실시간 접속 ${realTotal}명 · 링크 공유 시 바로 입장`;
+  btnJoinPublic.classList.toggle('hidden', isPublic);
+}
+
+const multiplayer = createMultiplayerManager({
+  scene,
+  smokeSystem,
+  getLocalState: getLocalMultiplayerState,
+  onShowBubble: showSpeechBubble,
+  onPeerCountChange: (count, status) => updatePresenceUI(count, status),
+  onToast: showToast,
+  onGreetReceived: () => audio.playGreetPop(),
+});
+
+// Determine initial room from URL query (?room=...)
+function getRoomFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const raw = (params.get('room') || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+  return raw || 'public';
+}
+
+function switchRoom(roomId) {
+  const url = new URL(window.location.href);
+  if (roomId === 'public') {
+    url.searchParams.delete('room');
+  } else {
+    url.searchParams.set('room', roomId);
+  }
+  window.history.replaceState({}, '', url.toString());
+  multiplayer.join(roomId);
+}
+
+// --- Raycaster for Companions, Remote Peers & Click-to-Walk Floor ---
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 
-function hitTestCompanion(clientX, clientY) {
+function raycastScene(clientX, clientY) {
   pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
   pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointerNDC, camera);
-  const hits = raycaster.intersectObjects(companions.interactiveRoots, true);
-  if (hits.length > 0) {
-    return hits[0].object.userData.companionId || null;
+
+  // 1. Check real remote players first
+  if (multiplayer.interactiveRoots.length > 0) {
+    const peerHits = raycaster.intersectObjects(multiplayer.interactiveRoots, true);
+    if (peerHits.length > 0 && peerHits[0].object.userData.remotePeerId) {
+      return { kind: 'peer', id: peerHits[0].object.userData.remotePeerId };
+    }
   }
+
+  // 2. Check AI companions
+  if (companions.isVisible()) {
+    const aiHits = raycaster.intersectObjects(companions.interactiveRoots, true);
+    if (aiHits.length > 0 && aiHits[0].object.userData.companionId) {
+      return { kind: 'ai', id: aiHits[0].object.userData.companionId };
+    }
+  }
+
+  // 3. Check walkable rooftop floor tiles
+  const floorHits = raycaster.intersectObjects(world.floorHitMeshes, false);
+  if (floorHits.length > 0) {
+    return { kind: 'floor', point: floorHits[0].point };
+  }
+
   return null;
 }
 
@@ -114,6 +220,8 @@ const camState = {
   pitchOffset: 0,
   targetYaw: 0,
   targetPitch: 0,
+  followX: initialSpawnX,
+  followZ: -1.08,
   dragging: false,
   downX: 0,
   downY: 0,
@@ -142,10 +250,9 @@ window.addEventListener('pointermove', (e) => {
     return;
   }
 
-  // Hover cursor feedback over companions
   if (e.target === canvas) {
-    const hovered = hitTestCompanion(e.clientX, e.clientY);
-    canvas.style.cursor = hovered ? 'pointer' : 'grab';
+    const hit = raycastScene(e.clientX, e.clientY);
+    canvas.style.cursor = hit ? 'pointer' : 'grab';
   }
 });
 
@@ -155,10 +262,23 @@ window.addEventListener('pointerup', (e) => {
 
   const moveDist = Math.hypot(e.clientX - camState.downX, e.clientY - camState.downY);
   if (moveDist < 6 && e.target === canvas) {
-    const companionId = hitTestCompanion(e.clientX, e.clientY);
-    if (companionId && companions.greetCompanion(companionId)) {
-      playerAvatar.triggerNod();
-      audio.playGreetPop();
+    const hit = raycastScene(e.clientX, e.clientY);
+    if (!hit) return;
+
+    if (hit.kind === 'peer') {
+      if (multiplayer.greetPeer(hit.id)) {
+        playerAvatar.triggerNod();
+        audio.playGreetPop();
+      }
+    } else if (hit.kind === 'ai') {
+      if (companions.greetCompanion(hit.id)) {
+        playerAvatar.triggerNod();
+        audio.playGreetPop();
+      }
+    } else if (hit.kind === 'floor') {
+      const clamped = world.clampToRooftop(hit.point.x, hit.point.z);
+      playerMove.target = clamped;
+      world.showWalkMarker(clamped.x, clamped.z);
     }
   }
 });
@@ -242,6 +362,7 @@ function startPuff() {
     : '숨을 깊게 들이마셨다가 떼어보세요';
 
   audio.startInhale(isCoffee);
+  multiplayer.broadcastState(true);
   renderCigPips();
 }
 
@@ -262,12 +383,18 @@ function releasePuff() {
     ? '마음이 조금 따뜻해졌어요 ☕'
     : '천천히 숨을 내쉬며 풍경을 바라보세요';
 
+  multiplayer.broadcastState(true);
+
   if (!isCoffee) {
     audio.playExhale(charge);
     playerAvatar.triggerExhaleTilt();
+    multiplayer.broadcastEvent({ type: 'exhale', charge });
 
     const origin = new THREE.Vector3();
-    const forward = new THREE.Vector3(0, 0.28, -1);
+    const forward = new THREE.Vector3(0, 0.28, -1).applyAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      playerAvatar.root.rotation.y
+    );
 
     if (appState.cameraMode === 'first') {
       camera.getWorldPosition(origin);
@@ -330,7 +457,7 @@ function finishExhale() {
   breath.exhaleTime = 0;
   btnPuff.classList.remove('inhaling', 'exhaling');
   puffLabelEl.textContent = isCoffee ? '한 모금' : '꾹 누르기';
-  breathHintEl.textContent = 'Space 꾹 누르기 · 옆 캐릭터 클릭해서 인사하기';
+  breathHintEl.textContent = 'WASD·바닥 클릭 이동 · Space 한 모금 · 캐릭터 클릭 인사';
   setRingRatio(0);
 }
 
@@ -342,8 +469,27 @@ btnPuff.addEventListener('pointerdown', (e) => {
 btnPuff.addEventListener('pointerup', () => releasePuff());
 btnPuff.addEventListener('pointercancel', () => releasePuff());
 
+const MOVE_KEYS = new Set([
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+]);
+
 window.addEventListener('keydown', (e) => {
   if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+
+  if (MOVE_KEYS.has(e.code)) {
+    unlockAudioOnce();
+    keysDown.add(e.code);
+    playerMove.target = null; // keyboard takes priority over click-to-walk
+    return;
+  }
+
   if (e.code === 'Space' && !e.repeat) {
     e.preventDefault();
     startPuff();
@@ -353,14 +499,22 @@ window.addEventListener('keydown', (e) => {
     quitModalBackdrop.classList.add('hidden');
     drawerEl.classList.add('hidden');
     bubblePopover.classList.add('hidden');
+    roomPopover.classList.add('hidden');
   }
 });
 
 window.addEventListener('keyup', (e) => {
+  if (MOVE_KEYS.has(e.code)) {
+    keysDown.delete(e.code);
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     releasePuff();
   }
+});
+
+window.addEventListener('blur', () => {
+  keysDown.clear();
 });
 
 // --- 5-Minute Rooftop Break Timer ---
@@ -411,9 +565,67 @@ btnTimer.addEventListener('click', () => {
   }, 1000);
 });
 
+// --- Multiplayer Room Popover UI ---
+const btnRoom = document.getElementById('btn-room');
+const roomPopover = document.getElementById('room-popover');
+const btnCloseRoom = document.getElementById('btn-close-room');
+const inputNickname = document.getElementById('input-nickname');
+const btnCopyInvite = document.getElementById('btn-copy-invite');
+const btnCreatePrivate = document.getElementById('btn-create-private');
+const checkAiCompanions = document.getElementById('check-ai-companions');
+
+inputNickname.value = appState.profile.nickname || '익명의 동행';
+checkAiCompanions.checked = appState.profile.showAiCompanions;
+
+btnRoom.addEventListener('click', () => {
+  unlockAudioOnce();
+  roomPopover.classList.toggle('hidden');
+});
+btnCloseRoom.addEventListener('click', () => roomPopover.classList.add('hidden'));
+
+inputNickname.addEventListener('change', () => {
+  appState.profile.nickname = inputNickname.value.trim().slice(0, 10) || '익명의 동행';
+  inputNickname.value = appState.profile.nickname;
+  saveState();
+  multiplayer.broadcastState(true);
+  showToast(`닉네임을 '${appState.profile.nickname}'으로 바꿨어요`, 1800);
+});
+
+checkAiCompanions.addEventListener('change', () => {
+  appState.profile.showAiCompanions = checkAiCompanions.checked;
+  companions.setVisible(appState.profile.showAiCompanions);
+  saveState();
+  updatePresenceUI(multiplayer.getPeerCount(), multiplayer.getStatus());
+});
+
+async function copyCurrentUrl(msg) {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    showToast(msg, 2800);
+  } catch {
+    showToast(`링크: ${window.location.href}`, 3800);
+  }
+}
+
+btnCopyInvite.addEventListener('click', () => {
+  copyCurrentUrl('📋 현재 옥상 링크를 복사했어요! 친구에게 보내보세요');
+});
+
+btnCreatePrivate.addEventListener('click', () => {
+  const code = `soom-${Math.random().toString(36).slice(2, 6)}`;
+  switchRoom(code);
+  copyCurrentUrl(`🔒 비공개 방(${code}) 생성 & 링크 복사 완료!`);
+  roomPopover.classList.add('hidden');
+});
+
+btnJoinPublic.addEventListener('click', () => {
+  switchRoom('public');
+  showToast('🌐 공개 옥상으로 이동했어요', 2000);
+  roomPopover.classList.add('hidden');
+});
+
 // --- UI Bindings ---
 const moodLabelEl = document.getElementById('mood-label');
-const presenceTextEl = document.getElementById('presence-text');
 const statsPillEl = document.getElementById('stats-pill');
 const statsTextEl = document.getElementById('stats-text');
 const btnOpenDashboard = document.getElementById('btn-open-dashboard');
@@ -457,8 +669,6 @@ const btnPreviewUnlocks = document.getElementById('btn-preview-unlocks');
 
 let customBgActive = false;
 
-presenceTextEl.textContent = `${companions.getCount()}명이 함께 보는 중`;
-
 function renderStatsUI() {
   const count = appState.stats.resistedCigarettes;
   const saved = count * PRICE_PER_CIG;
@@ -476,7 +686,6 @@ function renderStatsUI() {
 }
 
 function renderUnlockStates() {
-  // Mood buttons lock badges
   const moodBaseLabels = {
     sunset: '🌇 노을',
     night: '🌙 심야',
@@ -491,7 +700,6 @@ function renderUnlockStates() {
     btn.textContent = unlocked ? moodBaseLabels[key] : `🔒 ${moodBaseLabels[key].slice(2).trim()}`;
   });
 
-  // Accessory buttons lock badges
   const accBaseLabels = {
     none: '없음',
     headphones: '🎧 헤드폰',
@@ -540,7 +748,6 @@ function renderQuitDashboard() {
     ? `하루 ${appState.stats.dailyCigs}개비 기준 추정`
     : '옥상 참은 개비 기준 (개비당 225원)';
 
-  // Render health recovery milestones
   milestonesListEl.innerHTML = '';
   for (const m of HEALTH_MILESTONES) {
     const pct = appState.stats.quitStartDate
@@ -559,7 +766,6 @@ function renderQuitDashboard() {
     milestonesListEl.appendChild(item);
   }
 
-  // Render unlock progress
   const tiers = [
     { req: 1, label: '🌊 새벽 바다 뷰 + 🎧 헤드폰' },
     { req: 2, label: '❄️ 겨울 눈 뷰 + 🕶 선글라스' },
@@ -621,6 +827,7 @@ btnPreviewUnlocks.addEventListener('click', () => {
   if (!isFeatureUnlocked('accessory', appState.avatar.accessory)) {
     appState.avatar.accessory = 'none';
     playerAvatar.setAppearance(appState.avatar);
+    multiplayer.broadcastState(true);
   }
   saveState();
   renderMoodUI();
@@ -670,7 +877,6 @@ function toggleCameraMode() {
   renderCameraUI();
 }
 
-// Mood buttons
 document.querySelectorAll('[data-mood]').forEach((btn) => {
   btn.addEventListener('click', () => {
     unlockAudioOnce();
@@ -693,7 +899,6 @@ document.querySelectorAll('[data-mood]').forEach((btn) => {
   });
 });
 
-// Custom Photo Upload Backdrop
 inputCustomBg.addEventListener('change', () => {
   const file = inputCustomBg.files && inputCustomBg.files[0];
   if (!file) return;
@@ -716,10 +921,10 @@ btnClearCustomBg.addEventListener('click', () => {
 
 btnCamera.addEventListener('click', toggleCameraMode);
 
-// Secondary Actions: Ash Tap & Fresh Cigarette with 3D Flame!
 btnSecondaryAction.addEventListener('click', () => {
   unlockAudioOnce();
   audio.playAshTap();
+  multiplayer.broadcastEvent({ type: 'ash' });
   const pos = new THREE.Vector3();
   if (appState.cameraMode === 'first') {
     firstPersonRig.getEmberWorldPos(pos);
@@ -735,6 +940,7 @@ btnNewCig.addEventListener('click', () => {
   audio.playLighter();
   playerAvatar.triggerLighterFlame();
   firstPersonRig.triggerLighterFlame();
+  multiplayer.broadcastEvent({ type: 'lighter' });
   appState.stats.currentCigPuffs = 0;
   saveState();
   updateCigLengthVisuals();
@@ -751,7 +957,6 @@ btnNewCig.addEventListener('click', () => {
   showToast('찰칵 — 새 개비에 불을 붙였어요 🔥', 1900);
 });
 
-// Speech Bubble Popover
 btnBubbleMenu.addEventListener('click', () => {
   unlockAudioOnce();
   bubblePopover.classList.toggle('hidden');
@@ -759,8 +964,10 @@ btnBubbleMenu.addEventListener('click', () => {
 
 document.querySelectorAll('.bubble-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
-    showSpeechBubble('player', chip.dataset.msg, 4500);
+    const msg = chip.dataset.msg;
+    showSpeechBubble('player', msg, 4500);
     playerAvatar.triggerNod();
+    multiplayer.broadcastEvent({ type: 'bubble', text: msg });
     bubblePopover.classList.add('hidden');
   });
 });
@@ -771,11 +978,11 @@ bubbleCustomForm.addEventListener('submit', (e) => {
   if (!msg) return;
   showSpeechBubble('player', msg, 4500);
   playerAvatar.triggerNod();
+  multiplayer.broadcastEvent({ type: 'bubble', text: msg });
   bubbleCustomInput.value = '';
   bubblePopover.classList.add('hidden');
 });
 
-// Stats Show / Hide / Reset
 btnToggleStats.addEventListener('click', () => {
   appState.stats.showStats = false;
   saveState();
@@ -791,6 +998,7 @@ btnResetStats.addEventListener('click', () => {
   world.setMood(appState.mood);
   audio.setMood(appState.mood);
   playerAvatar.setAppearance(appState.avatar);
+  multiplayer.broadcastState(true);
   updateCigLengthVisuals();
   renderMoodUI();
   renderStatsUI();
@@ -799,7 +1007,6 @@ btnResetStats.addEventListener('click', () => {
   showToast('금연 기록을 초기화했어요', 1800);
 });
 
-// Audio & Lo-fi BGM Controls
 function renderAudioUI() {
   btnAudio.textContent = appState.audio.muted ? '🔇' : '🔊';
   btnBgm.classList.toggle('active', appState.audio.bgmEnabled);
@@ -846,7 +1053,6 @@ sliderBgm.addEventListener('input', () => {
   saveState();
 });
 
-// Customize Drawer
 btnCustomize.addEventListener('click', () => {
   unlockAudioOnce();
   drawerEl.classList.toggle('hidden');
@@ -859,10 +1065,12 @@ document.querySelectorAll('[data-item]').forEach((btn) => {
     appState.avatar.item = btn.dataset.item;
     playerAvatar.setAppearance(appState.avatar);
     firstPersonRig.setAppearance(appState.avatar);
+    multiplayer.broadcastState(true);
     if (appState.avatar.item === 'cigarette') {
       audio.playLighter();
       playerAvatar.triggerLighterFlame();
       firstPersonRig.triggerLighterFlame();
+      multiplayer.broadcastEvent({ type: 'lighter' });
     }
     saveState();
     renderItemUI();
@@ -873,6 +1081,7 @@ document.querySelectorAll('[data-hat]').forEach((btn) => {
   btn.addEventListener('click', () => {
     appState.avatar.hatType = btn.dataset.hat;
     playerAvatar.setAppearance(appState.avatar);
+    multiplayer.broadcastState(true);
     saveState();
     document.querySelectorAll('[data-hat]').forEach((b) => {
       b.classList.toggle('active', b.dataset.hat === appState.avatar.hatType);
@@ -890,6 +1099,7 @@ document.querySelectorAll('[data-accessory]').forEach((btn) => {
     }
     appState.avatar.accessory = key;
     playerAvatar.setAppearance(appState.avatar);
+    multiplayer.broadcastState(true);
     saveState();
     renderUnlockStates();
   });
@@ -911,6 +1121,7 @@ function buildSwatches(containerId, stateKey) {
       appState.avatar[stateKey] = sw.hex;
       playerAvatar.setAppearance(appState.avatar);
       firstPersonRig.setAppearance(appState.avatar);
+      multiplayer.broadcastState(true);
       saveState();
       container.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
       el.classList.add('active');
@@ -934,6 +1145,9 @@ renderStatsUI();
 renderUnlockStates();
 renderAudioUI();
 
+// Join multiplayer room automatically!
+multiplayer.join(getRoomFromUrl());
+
 // --- Resize Handler ---
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -951,6 +1165,72 @@ const firstPos = new THREE.Vector3();
 const thirdLook = new THREE.Vector3();
 const firstLook = new THREE.Vector3();
 const finalLook = new THREE.Vector3();
+
+function updatePlayerMovement(dt) {
+  let vx = 0;
+  let vz = 0;
+
+  if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) vz -= 1;
+  if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) vz += 1;
+  if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) vx -= 1;
+  if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) vx += 1;
+
+  const wasWalking = playerMove.isWalking;
+
+  if (vx !== 0 || vz !== 0) {
+    const len = Math.hypot(vx, vz);
+    vx = (vx / len) * playerMove.speed;
+    vz = (vz / len) * playerMove.speed;
+
+    const next = world.clampToRooftop(
+      playerAvatar.root.position.x + vx * dt,
+      playerAvatar.root.position.z + vz * dt
+    );
+    playerAvatar.root.position.x = next.x;
+    playerAvatar.root.position.z = next.z;
+
+    const targetAngle = Math.atan2(-vx, -vz);
+    playerAvatar.root.rotation.y = lerpAngle(playerAvatar.root.rotation.y, targetAngle, Math.min(1, dt * 11));
+    playerMove.isWalking = true;
+    multiplayer.broadcastState(false);
+  } else if (playerMove.target) {
+    const dx = playerMove.target.x - playerAvatar.root.position.x;
+    const dz = playerMove.target.z - playerAvatar.root.position.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist < 0.08) {
+      playerMove.target = null;
+      playerMove.isWalking = false;
+      multiplayer.broadcastState(true);
+    } else {
+      const step = Math.min(dist, playerMove.speed * dt);
+      const next = world.clampToRooftop(
+        playerAvatar.root.position.x + (dx / dist) * step,
+        playerAvatar.root.position.z + (dz / dist) * step
+      );
+      playerAvatar.root.position.x = next.x;
+      playerAvatar.root.position.z = next.z;
+
+      const targetAngle = Math.atan2(-dx, -dz);
+      playerAvatar.root.rotation.y = lerpAngle(playerAvatar.root.rotation.y, targetAngle, Math.min(1, dt * 11));
+      playerMove.isWalking = true;
+      multiplayer.broadcastState(false);
+    }
+  } else {
+    playerMove.isWalking = false;
+    if (wasWalking) {
+      multiplayer.broadcastState(true);
+    }
+    // Gently turn back toward the scenic vista when standing near the railing
+    if (playerAvatar.root.position.z < -0.65) {
+      const prevY = playerAvatar.root.rotation.y;
+      playerAvatar.root.rotation.y = lerpAngle(prevY, 0, Math.min(1, dt * 4.5));
+      if (Math.abs(playerAvatar.root.rotation.y - prevY) > 0.004) {
+        multiplayer.broadcastState(false);
+      }
+    }
+  }
+}
 
 function updateSpeechBubbles(nowMs) {
   for (const [ownerId, b] of activeBubbles.entries()) {
@@ -974,6 +1254,8 @@ function updateSpeechBubbles(nowMs) {
       }
       playerAvatar.getHeadTopWorldPos(tmpAnchor);
       anchorOk = true;
+    } else if (ownerId.startsWith('peer:')) {
+      anchorOk = Boolean(multiplayer.getBubbleAnchor(ownerId, tmpAnchor));
     } else {
       anchorOk = Boolean(companions.getBubbleAnchor(ownerId, tmpAnchor));
     }
@@ -998,7 +1280,9 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.getElapsedTime();
 
-  // 1. Breathing ring
+  // 1. Player movement & breathing ring
+  updatePlayerMovement(dt);
+
   if (breath.phase === 'inhale') {
     breath.inhaleTime = Math.min(INHALE_MAX_SEC, breath.inhaleTime + dt);
     setRingRatio(breath.inhaleTime / INHALE_MAX_SEC);
@@ -1011,28 +1295,36 @@ function animate() {
     }
   }
 
-  // 2. Smooth camera position & look
+  // 2. Smooth camera position following player gently
   const targetBlend = appState.cameraMode === 'first' ? 1 : 0;
   camState.blend = THREE.MathUtils.lerp(camState.blend, targetBlend, Math.min(1, dt * 4.5));
   camState.yawOffset = THREE.MathUtils.lerp(camState.yawOffset, camState.targetYaw, Math.min(1, dt * 7));
   camState.pitchOffset = THREE.MathUtils.lerp(camState.pitchOffset, camState.targetPitch, Math.min(1, dt * 7));
+  camState.followX = THREE.MathUtils.lerp(camState.followX, playerAvatar.root.position.x, Math.min(1, dt * 5));
+  camState.followZ = THREE.MathUtils.lerp(camState.followZ, playerAvatar.root.position.z, Math.min(1, dt * 5));
 
-  const swayX = Math.sin(elapsed * 0.35) * 0.06;
-  const swayY = Math.cos(elapsed * 0.28) * 0.03;
+  const swayX = Math.sin(elapsed * 0.35) * 0.05;
+  const swayY = Math.cos(elapsed * 0.28) * 0.025;
 
   const orbitRadius = 4.05;
+  const camFocusX = camState.followX * 0.72 + 0.2;
+  const camFocusZ = camState.followZ * 0.65 - 0.35;
   thirdPos.set(
-    0.35 + Math.sin(camState.yawOffset) * orbitRadius + swayX,
+    camFocusX + Math.sin(camState.yawOffset) * orbitRadius + swayX,
     2.12 + camState.pitchOffset * 1.4 + swayY,
-    -1.05 + Math.cos(camState.yawOffset) * orbitRadius
+    camFocusZ + Math.cos(camState.yawOffset) * orbitRadius
   );
-  thirdLook.set(0.32, 1.38 + camState.pitchOffset * 0.5, -4.5);
+  thirdLook.set(camFocusX, 1.38 + camState.pitchOffset * 0.5, -4.5);
 
-  firstPos.set(0.0 + swayX * 0.25, 1.54 + swayY * 0.3, -1.24);
+  firstPos.set(
+    playerAvatar.root.position.x + swayX * 0.2,
+    1.54 + swayY * 0.25,
+    playerAvatar.root.position.z - 0.12
+  );
   firstLook.set(
-    Math.sin(camState.yawOffset * 1.45) * 8,
+    playerAvatar.root.position.x + Math.sin(camState.yawOffset * 1.45) * 8,
     1.55 + Math.sin(camState.pitchOffset * 1.3) * 4,
-    -1.24 - Math.cos(camState.yawOffset * 1.45) * 8
+    playerAvatar.root.position.z - 0.12 - Math.cos(camState.yawOffset * 1.45) * 8
   );
 
   camera.position.lerpVectors(thirdPos, firstPos, camState.blend);
@@ -1045,7 +1337,7 @@ function animate() {
 
   // 3. Player avatar, 1st-person rig & idle wisps
   const isPuffing = breath.phase === 'inhale';
-  playerAvatar.update(dt, elapsed, isPuffing);
+  playerAvatar.update(dt, elapsed, isPuffing, playerMove.isWalking);
   firstPersonRig.update(dt, elapsed, isPuffing);
 
   playerWispTimer -= dt;
@@ -1069,9 +1361,10 @@ function animate() {
     }
   }
 
-  // 4. World, companions, smoke & floating bubbles
+  // 4. World, AI companions, remote players, smoke & floating bubbles
   world.update(dt, elapsed);
   companions.update(dt, elapsed);
+  multiplayer.update(dt, elapsed);
   smokeSystem.update(dt, elapsed);
   updateSpeechBubbles(performance.now());
 

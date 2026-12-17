@@ -342,13 +342,60 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
     metalness: 0.06,
   });
   const tileGeo = new THREE.BoxGeometry(0.94, 0.06, 0.94);
+  const floorHitMeshes = [];
   for (let gx = -5; gx <= 5; gx++) {
     for (let gz = -1; gz <= 3; gz++) {
       const tile = new THREE.Mesh(tileGeo, tileMat);
       tile.position.set(gx * 1.0, 0, gz * 1.0 - 0.1);
       tile.receiveShadow = true;
+      tile.userData.isWalkableFloor = true;
       rooftopGroup.add(tile);
+      floorHitMeshes.push(tile);
     }
+  }
+
+  // Subtle pastel destination ring when clicking/tapping floor to walk
+  const walkMarkerMat = new THREE.MeshBasicMaterial({
+    color: '#ffe2b8',
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const walkMarker = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.26, 28), walkMarkerMat);
+  walkMarker.rotation.x = -Math.PI / 2;
+  walkMarker.position.set(0, 0.042, 0);
+  rooftopGroup.add(walkMarker);
+  let walkMarkerTimer = 0;
+
+  function showWalkMarker(x, z) {
+    walkMarker.position.set(x, 0.042, z);
+    walkMarkerTimer = 0.85;
+  }
+
+  // Prop obstacles (circle colliders) & walkable bounds
+  const OBSTACLES = [
+    { x: 2.55, z: -1.22, r: 0.45 }, // Lamp post
+    { x: 3.12, z: -0.92, r: 0.48 }, // Standing ashtray
+    { x: 4.1, z: -0.3, r: 0.95 },   // Wooden bench
+    { x: -3.35, z: -1.1, r: 0.52 }, // Potted plant
+  ];
+
+  function clampToRooftop(x, z) {
+    let cx = THREE.MathUtils.clamp(x, -4.6, 4.6);
+    let cz = THREE.MathUtils.clamp(z, -1.14, 2.55);
+    for (const ob of OBSTACLES) {
+      const dx = cx - ob.x;
+      const dz = cz - ob.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < ob.r && dist > 0.0001) {
+        cx = ob.x + (dx / dist) * ob.r;
+        cz = ob.z + (dz / dist) * ob.r;
+      }
+    }
+    cx = THREE.MathUtils.clamp(cx, -4.6, 4.6);
+    cz = THREE.MathUtils.clamp(cz, -1.14, 2.55);
+    return { x: cx, z: cz };
   }
 
   // Concrete perimeter parapet curb
@@ -677,6 +724,15 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
     rainMat.opacity = current.rainOpacity;
     rainLines.visible = current.rainOpacity > 0.01;
 
+    if (walkMarkerTimer > 0) {
+      walkMarkerTimer = Math.max(0, walkMarkerTimer - dt);
+      const t = 1 - walkMarkerTimer / 0.85;
+      walkMarker.scale.setScalar(0.8 + t * 0.75);
+      walkMarkerMat.opacity = Math.sin(t * Math.PI) * 0.72;
+    } else {
+      walkMarkerMat.opacity = 0;
+    }
+
     current.snowOpacity = THREE.MathUtils.lerp(current.snowOpacity, preset.snowOpacity ?? 0, lerpRate);
     snowMat.opacity = current.snowOpacity;
     snowPoints.visible = current.snowOpacity > 0.01;
@@ -726,6 +782,9 @@ export function createRooftopWorld(scene, initialMood = 'sunset') {
     setMood,
     setCustomBackdropFile,
     clearCustomBackdrop,
+    showWalkMarker,
+    clampToRooftop,
+    floorHitMeshes,
     update,
     ashtrayTopWorldPos: new THREE.Vector3(3.12, 0.78, -0.92),
   };

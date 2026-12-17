@@ -109,7 +109,17 @@ export function createCompanionsManager(scene, smokeSystem, onShowBubble) {
     return true;
   }
 
+  let visible = true;
+
+  function setVisible(isVisible) {
+    visible = Boolean(isVisible);
+    for (const c of companions) {
+      c.avatar.root.visible = visible;
+    }
+  }
+
   function update(dt, elapsed) {
+    if (!visible) return;
     for (const c of companions) {
       if (c.isPuffing) {
         c.puffTimer -= dt;
@@ -167,8 +177,10 @@ export function createCompanionsManager(scene, smokeSystem, onShowBubble) {
     companions,
     interactiveRoots,
     greetCompanion,
+    setVisible,
+    isVisible: () => visible,
     update,
     getBubbleAnchor,
-    getCount: () => companions.length + 1,
+    getCount: () => (visible ? companions.length : 0),
   };
 }

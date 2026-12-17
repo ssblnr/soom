@@ -62,6 +62,10 @@ const DEFAULT_STATE = {
     bgmEnabled: false,
     bgmVolume: 0.45,
   },
+  profile: {
+    nickname: '익명의 동행',
+    showAiCompanions: true,
+  },
 };
 
 function loadSavedState() {
@@ -75,6 +79,7 @@ function loadSavedState() {
       avatar: { ...DEFAULT_STATE.avatar, ...(parsed.avatar || {}) },
       stats: { ...DEFAULT_STATE.stats, ...(parsed.stats || {}) },
       audio: { ...DEFAULT_STATE.audio, ...(parsed.audio || {}) },
+      profile: { ...DEFAULT_STATE.profile, ...(parsed.profile || {}) },
     };
   } catch {
     return structuredClone(DEFAULT_STATE);

@@ -47,10 +47,11 @@
           <span class="brand-divider">·</span>
           <span id="mood-label" class="brand-sub">한강 노을</span>
         </div>
-        <div class="presence-pill glass" title="옆 캐릭터를 클릭해 인사해 보세요">
+        <button id="btn-room" class="presence-pill glass presence-btn" title="실시간 멀티플레이 방 & 친구 초대">
           <span class="presence-dot"></span>
-          <span id="presence-text">3명이 함께 보는 중</span>
-        </div>
+          <span id="presence-text">실시간 연결 중...</span>
+          <span class="invite-tag">🔗 초대</span>
+        </button>
         <button id="btn-timer" class="timer-pill glass" title="5분 옥상 휴식 타이머 시작/정지">
           <span>⏱</span>
           <span id="timer-text">5분 휴식</span>
@@ -74,6 +75,30 @@
 
     <!-- Toast Notification -->
     <div id="toast" class="toast glass hidden" role="status" aria-live="polite"></div>
+
+    <!-- Multiplayer Room & Invite Popover -->
+    <div id="room-popover" class="room-popover glass hidden" aria-label="실시간 멀티플레이 방 설정">
+      <div class="room-pop-header">
+        <div>
+          <strong id="room-name-label">🌐 공개 옥상</strong>
+          <span id="room-status-sub" class="room-status-sub">같은 주소로 접속하면 실시간으로 만나요</span>
+        </div>
+        <button id="btn-close-room" class="icon-mini-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="room-nick-row">
+        <label for="input-nickname">내 닉네임</label>
+        <input id="input-nickname" type="text" maxlength="10" placeholder="익명의 동행" autocomplete="off" />
+      </div>
+      <div class="room-actions-col">
+        <button id="btn-copy-invite" class="choice-btn active">📋 현재 옥상 링크 복사</button>
+        <button id="btn-create-private" class="choice-btn">🔒 친구 전용 비공개 방 만들기</button>
+        <button id="btn-join-public" class="choice-btn hidden">🌐 공개 옥상으로 돌아가기</button>
+      </div>
+      <label class="room-toggle-row">
+        <input id="check-ai-companions" type="checkbox" checked />
+        <span>AI 동행 캐릭터 함께 표시</span>
+      </label>
+    </div>
 
     <!-- Bottom Controls -->
     <footer class="bottom-bar">
@@ -129,7 +154,7 @@
               <span id="puff-label" class="puff-label">꾹 누르기</span>
             </div>
           </button>
-          <div id="breath-hint" class="breath-hint">Space 꾹 누르기 · 옆 캐릭터 클릭해서 인사하기</div>
+          <div id="breath-hint" class="breath-hint">WASD·바닥 클릭 이동 · Space 한 모금 · 캐릭터 클릭 인사</div>
           <div id="cig-pips" class="cig-pips" aria-label="남은 모금"></div>
         </div>
 

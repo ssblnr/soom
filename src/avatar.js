@@ -27,27 +27,34 @@ export function createBlockyAvatar(config) {
   const soleMat = matte('#f5f3ef', 0.7);
   const hairMat = matte('#483c38', 0.78);
 
-  // --- Legs & Sneakers ---
+  // --- Legs & Sneakers (articulated pivots for cute bouncy walk cycle) ---
   const legGeo = new RoundedBoxGeometry(0.24, 0.42, 0.25, 3, 0.06);
   const shoeGeo = new RoundedBoxGeometry(0.25, 0.11, 0.33, 3, 0.04);
   const soleGeo = new RoundedBoxGeometry(0.265, 0.045, 0.345, 2, 0.02);
 
+  const legPivots = [];
   for (const side of [-1, 1]) {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(side * 0.155, 0.52, 0);
+    bodyGroup.add(legPivot);
+
     const leg = new THREE.Mesh(legGeo, pantsMat);
-    leg.position.set(side * 0.155, 0.32, 0);
+    leg.position.set(0, -0.2, 0);
     leg.castShadow = true;
     leg.receiveShadow = true;
-    bodyGroup.add(leg);
+    legPivot.add(leg);
 
     const shoe = new THREE.Mesh(shoeGeo, hoodieMat);
-    shoe.position.set(side * 0.155, 0.09, -0.04);
+    shoe.position.set(0, -0.43, -0.04);
     shoe.castShadow = true;
-    bodyGroup.add(shoe);
+    legPivot.add(shoe);
 
     const sole = new THREE.Mesh(soleGeo, soleMat);
-    sole.position.set(side * 0.155, 0.025, -0.04);
+    sole.position.set(0, -0.495, -0.04);
     sole.castShadow = true;
-    bodyGroup.add(sole);
+    legPivot.add(sole);
+
+    legPivots.push(legPivot);
   }
 
   // --- Chunky Hoodie Torso ---
@@ -334,6 +341,8 @@ export function createBlockyAvatar(config) {
   // Animation state
   let currentItem = config.item || 'cigarette';
   let puffProgress = 0;
+  let walkBlend = 0;
+  let walkPhase = 0;
   let exhaleTilt = 0;
   let nodTimer = 0;
   let flameTimer = 0;
@@ -417,18 +426,33 @@ export function createBlockyAvatar(config) {
     return headTopAnchor.getWorldPosition(target);
   }
 
-  function update(dt, elapsed, isPuffing = false) {
+  function update(dt, elapsed, isPuffing = false, isWalking = false) {
     const targetPuff = isPuffing ? 1 : 0;
     puffProgress = THREE.MathUtils.lerp(puffProgress, targetPuff, Math.min(1, dt * 6.5));
+    walkBlend = THREE.MathUtils.lerp(walkBlend, isWalking ? 1 : 0, Math.min(1, dt * 10));
+    if (walkBlend > 0.01) {
+      walkPhase += dt * 11.5;
+    }
+
     exhaleTilt = Math.max(0, exhaleTilt - dt * 0.72);
     nodTimer = Math.max(0, nodTimer - dt);
 
-    // Subtle idle breathing bob
-    const breath = Math.sin(elapsed * 1.65 + idleOffset);
-    bodyGroup.position.y = breath * 0.012;
+    // Subtle idle breathing bob + cute bouncy toy hop when walking
+    const breath = Math.sin(elapsed * 1.65 + idleOffset) * 0.012;
+    const walkHop = Math.abs(Math.sin(walkPhase)) * 0.065 * walkBlend;
+    bodyGroup.position.y = breath * (1 - walkBlend) + walkHop;
+    bodyGroup.rotation.z = Math.sin(walkPhase) * 0.055 * walkBlend;
+
+    // Alternating leg swing when walking
+    const legSwing = Math.sin(walkPhase) * 0.58 * walkBlend;
+    legPivots[0].rotation.x = legSwing;
+    legPivots[1].rotation.x = -legSwing;
+
+    // Left arm swings gently when walking, rests toward railing when still
+    leftArmPivot.rotation.x = THREE.MathUtils.lerp(0, -0.55 - legSwing * 0.65, walkBlend);
 
     // Gentle head look, polite nod & exhale tilt upward toward the sky
-    const gentleLook = Math.sin(elapsed * 0.42 + idleOffset) * 0.1;
+    const gentleLook = Math.sin(elapsed * 0.42 + idleOffset) * 0.1 * (1 - walkBlend);
     const exhalePitch = Math.sin(exhaleTilt * Math.PI) * 0.19;
     const nodPitch = nodTimer > 0 ? -Math.sin((nodTimer / 0.65) * Math.PI) * 0.28 : 0;
     headPivot.rotation.y = THREE.MathUtils.lerp(gentleLook, 0.05, puffProgress);
