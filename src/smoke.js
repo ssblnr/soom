@@ -66,7 +66,7 @@ export function createSmokeSystem(scene) {
   const cloudTex = createSoftCloudTexture();
   const sparkleTex = createSparkleTexture();
   const sparkGeo = new THREE.BoxGeometry(0.024, 0.024, 0.024);
-  const ringGeo = new THREE.TorusGeometry(0.11, 0.028, 10, 28);
+  const ringGeo = new THREE.TorusGeometry(0.085, 0.016, 10, 28);
 
   const particles = [];
   const activeStreams = [];
@@ -165,22 +165,22 @@ export function createSmokeSystem(scene) {
     });
   }
 
-  // Skill: Cigar 3D Translucent Smoke Ring (Donut O-ring!)
-  function emitSmokeRing(origin, dir = new THREE.Vector3(0, 0.25, -1)) {
+  // Skill: Delicate translucent 3D Smoke Ring drifting up into the sky (never blocks skyline)
+  function emitSmokeRing(origin, dir = new THREE.Vector3(0, 0.45, -1)) {
     const mat = new THREE.MeshBasicMaterial({
       color: '#f2ece6',
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.28,
       depthWrite: false,
     });
     const ring = new THREE.Mesh(ringGeo, mat);
     ring.position.copy(origin);
     const lookTarget = origin.clone().add(dir);
     ring.lookAt(lookTarget);
-    ring.scale.setScalar(0.55);
+    ring.scale.setScalar(0.5);
 
-    const vel = dir.clone().normalize().multiplyScalar(0.95);
-    vel.y += 0.22;
+    const vel = dir.clone().normalize().multiplyScalar(0.65);
+    vel.y += 0.46;
 
     pushParticle({
       obj: ring,
@@ -188,12 +188,12 @@ export function createSmokeSystem(scene) {
       kind: 'ring',
       velocity: vel,
       age: 0,
-      maxAge: 3.1,
-      baseScale: 0.55,
-      maxScale: 3.4,
-      baseOpacity: 0.48,
+      maxAge: 2.6,
+      baseScale: 0.5,
+      maxScale: 1.95,
+      baseOpacity: 0.28,
       swirlPhase: Math.random() * Math.PI * 2,
-      swirlAmp: 0.12,
+      swirlAmp: 0.1,
     });
   }
 
@@ -201,16 +201,16 @@ export function createSmokeSystem(scene) {
     spawnCloud({
       position: worldPos.clone().add(new THREE.Vector3(0, 0.03, 0)),
       velocity: new THREE.Vector3(
-        (Math.random() - 0.45) * 0.08,
-        0.34 + Math.random() * 0.12,
-        -0.06 + (Math.random() - 0.5) * 0.06
+        0.04 + (Math.random() - 0.4) * 0.06,
+        0.38 + Math.random() * 0.12,
+        -0.05 + (Math.random() - 0.5) * 0.05
       ),
       color: tint,
-      scale: 0.18 + Math.random() * 0.08,
-      maxScale: 0.88 + Math.random() * 0.35,
-      opacity: 0.38,
-      maxAge: 2.3 + Math.random() * 0.7,
-      swirlAmp: 0.14,
+      scale: 0.12 + Math.random() * 0.05,
+      maxScale: 0.56 + Math.random() * 0.22,
+      opacity: 0.24,
+      maxAge: 2.0 + Math.random() * 0.6,
+      swirlAmp: 0.12,
     });
   }
 
@@ -231,20 +231,21 @@ export function createSmokeSystem(scene) {
     });
   }
 
-  // Skill: Menthol Capsule Pop Burst!
-  function emitMintBurst(worldPos, count = 10) {
+  // Skill: Subtle Menthol Capsule Sparkles
+  function emitMintBurst(worldPos, count = 5) {
     const colors = ['#7fffe3', '#a6f4ff', '#ffffff'];
-    for (let i = 0; i < count; i++) {
+    const n = Math.min(count, 6);
+    for (let i = 0; i < n; i++) {
       spawnSparkle({
         position: worldPos.clone(),
         velocity: new THREE.Vector3(
-          (Math.random() - 0.5) * 0.85,
-          0.25 + Math.random() * 0.55,
-          (Math.random() - 0.5) * 0.85
+          (Math.random() - 0.5) * 0.55,
+          0.28 + Math.random() * 0.4,
+          (Math.random() - 0.5) * 0.55
         ),
         color: colors[i % colors.length],
-        scale: 0.16 + Math.random() * 0.12,
-        maxAge: 0.9 + Math.random() * 0.45,
+        scale: 0.11 + Math.random() * 0.06,
+        maxAge: 0.75 + Math.random() * 0.3,
       });
     }
   }
@@ -273,7 +274,7 @@ export function createSmokeSystem(scene) {
     const isCigar = style === 'cigar';
     const isMenthol = style === 'menthol';
 
-    const duration = isVape ? 1.25 + intensity * 0.85 : 0.95 + intensity * 0.65;
+    const duration = isVape ? 1.05 + intensity * 0.55 : 0.85 + intensity * 0.55;
     activeStreams.push({
       getOrigin,
       getDir,
@@ -283,7 +284,7 @@ export function createSmokeSystem(scene) {
       elapsed: 0,
       duration,
       emitAccum: 0,
-      ringCount: isCigar ? (intensity > 0.65 ? 3 : 2) : 0,
+      ringCount: isCigar ? (intensity > 0.7 ? 2 : 1) : 0,
       ringsEmitted: 0,
       mintPopped: !isMenthol,
     });
@@ -327,14 +328,14 @@ export function createSmokeSystem(scene) {
       const isMenthol = s.style === 'menthol';
       const isCigar = s.style === 'cigar';
 
-      // Menthol icy sparkle pop right as exhale starts
+      // Subtle menthol sparkle right as exhale starts
       if (!s.mintPopped) {
         s.mintPopped = true;
         s.getOrigin(streamOrigin);
-        emitMintBurst(streamOrigin, 8);
+        emitMintBurst(streamOrigin, 4);
       }
 
-      // Cigar floating 3D smoke rings spaced nicely along the exhale!
+      // Cigar floating 3D smoke rings rising gently into open sky
       if (isCigar && s.ringsEmitted < s.ringCount) {
         const threshold = (s.ringsEmitted + 0.35) / (s.ringCount + 0.5);
         if (progress >= threshold) {
@@ -346,7 +347,7 @@ export function createSmokeSystem(scene) {
       }
 
       s.emitAccum += dt;
-      const interval = isVape ? 0.042 : 0.064;
+      const interval = isVape ? 0.075 : 0.095;
       while (s.emitAccum >= interval) {
         s.emitAccum -= interval;
         const flow = Math.sin((1 - progress * 0.72) * Math.PI * 0.5);
@@ -354,15 +355,15 @@ export function createSmokeSystem(scene) {
         s.getDir(streamDir);
         streamDir.normalize();
 
-        const speedMult = isVape ? 1.15 : 0.9;
-        const vel = streamDir.clone().multiplyScalar((0.55 + flow * 0.78 * s.intensity) * speedMult);
-        vel.y += (isVape ? 0.34 : 0.26) + (1 - flow) * 0.22 + Math.random() * 0.14;
-        vel.x += (Math.random() - 0.44) * (isVape ? 0.34 : 0.16);
+        // Rise gracefully upward into the upper sky so the city skyline & river stay crystal clear!
+        const vel = streamDir.clone().multiplyScalar(0.38 + flow * 0.5 * s.intensity);
+        vel.y += (isVape ? 0.5 : 0.46) + (1 - flow) * 0.2 + Math.random() * 0.12;
+        vel.x += 0.1 + (Math.random() - 0.45) * 0.15;
 
         const color = isMenthol
           ? '#d6fff4'
           : isVape
-            ? '#f0f5ff'
+            ? '#eef4ff'
             : isCigar
               ? '#ede6de'
               : '#f6f3fa';
@@ -370,18 +371,18 @@ export function createSmokeSystem(scene) {
         spawnCloud({
           position: streamOrigin.clone().add(
             new THREE.Vector3(
-              (Math.random() - 0.5) * (isVape ? 0.12 : 0.05),
               (Math.random() - 0.5) * 0.05,
-              (Math.random() - 0.5) * (isVape ? 0.12 : 0.05)
+              (Math.random() - 0.5) * 0.04,
+              (Math.random() - 0.5) * 0.05
             )
           ),
           velocity: vel,
           color,
-          scale: (isVape ? 0.42 : 0.24) + (1 - flow) * 0.14 + Math.random() * 0.1,
-          maxScale: (isVape ? 2.85 : 1.55) + s.intensity * (isVape ? 1.35 : 0.75) + Math.random() * 0.45,
-          opacity: (isVape ? 0.62 : 0.48) * (0.45 + flow * 0.55),
-          maxAge: (isVape ? 3.2 : 2.5) + Math.random() * 1.1,
-          swirlAmp: isVape ? 0.32 : 0.22,
+          scale: (isVape ? 0.22 : 0.15) + (1 - flow) * 0.08 + Math.random() * 0.06,
+          maxScale: (isVape ? 1.32 : 0.92) + s.intensity * (isVape ? 0.52 : 0.4) + Math.random() * 0.25,
+          opacity: (isVape ? 0.32 : 0.26) * (0.45 + flow * 0.55),
+          maxAge: (isVape ? 2.4 : 2.1) + Math.random() * 0.8,
+          swirlAmp: 0.18,
         });
       }
     }
