@@ -291,9 +291,11 @@ export function createBlockyAvatar(config) {
   forearmPivot.add(rightHand);
 
   // --- Held Item: Cigarette ---
+  // Note: filter is at y=0, glowing ember is at +y (0.23).
+  // Negative rotation.x tilts +Y forward (-Z, away from face toward the skyline)!
   const cigGroup = new THREE.Group();
-  cigGroup.position.set(-0.02, 0.27, -0.17);
-  cigGroup.rotation.set(0.2, 0.15, -0.52);
+  cigGroup.position.set(0.01, 0.25, -0.15);
+  cigGroup.rotation.set(-0.9, 0.08, -0.45);
   forearmPivot.add(cigGroup);
 
   const filterMesh = new THREE.Mesh(
@@ -542,16 +544,17 @@ export function createBlockyAvatar(config) {
       ashFlickTimer > 0 ? Math.sin((ashFlickTimer / 0.48) * Math.PI * 4) * 0.28 : 0;
 
     if (isCig) {
-      // Bring hand inward and right up to mouth level
-      rightArmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.56, easePuff);
-      rightArmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.34, easePuff);
-      rightArmPivot.rotation.y = THREE.MathUtils.lerp(0, 0.36, easePuff);
+      // Bring hand inward and up to mouth level while pointing ember FORWARD (-Z, away from face!)
+      rightArmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.52, easePuff);
+      rightArmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.26, easePuff);
+      rightArmPivot.rotation.y = THREE.MathUtils.lerp(0, 0.28, easePuff);
 
-      forearmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.42, easePuff) + ashFlick;
-      forearmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.56, easePuff) + ashFlick * 0.5;
-      // Rotate cigarette horizontally toward mouth when drawing, relaxed angle when resting
-      cigGroup.rotation.x = THREE.MathUtils.lerp(0.2, 0.78, easePuff);
-      cigGroup.rotation.z = THREE.MathUtils.lerp(-0.52, -0.18, easePuff);
+      forearmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.25, easePuff) + ashFlick;
+      forearmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.46, easePuff) + ashFlick * 0.5;
+      // Counter-rotate cigarette strongly negative on X so filter touches lips (+Z)
+      // and the glowing orange ember sticks cleanly FORWARD (-Z) toward the skyline!
+      cigGroup.rotation.x = THREE.MathUtils.lerp(-0.9, -2.18, easePuff);
+      cigGroup.rotation.z = THREE.MathUtils.lerp(-0.45, -0.68, easePuff);
     } else {
       // Coffee mug gentle sip motion
       rightArmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.48, easePuff);
@@ -631,11 +634,10 @@ export function createFirstPersonRig() {
   hand.position.set(0.02, -0.02, 0.02);
   handPivot.add(hand);
 
-  // Cigarette
+  // Cigarette (filter near hand/+Z toward mouth, glowing ember pointing forward -Z toward skyline!)
   const cigGroup = new THREE.Group();
-  cigGroup.position.set(-0.04, 0.04, -0.06);
-  cigGroup.rotation.z = 0.55;
-  cigGroup.rotation.x = -0.35;
+  cigGroup.position.set(-0.04, 0.045, -0.05);
+  cigGroup.rotation.set(-1.12, 0.12, 0.24);
   handPivot.add(cigGroup);
 
   const filterMesh = new THREE.Mesh(
@@ -761,17 +763,19 @@ export function createFirstPersonRig() {
     const bobX = Math.sin(elapsed * 1.3) * 0.008;
     const bobY = Math.cos(elapsed * 1.8) * 0.008;
 
-    // Realistic 1st-person draw closer to lower-center mouth + relaxed drop
+    // Realistic 1st-person draw: filter approaches mouth (+Z) while glowing ember points forward (-Z)
     handPivot.position.set(
-      THREE.MathUtils.lerp(0.32, 0.06, ease) + bobX,
-      THREE.MathUtils.lerp(-0.27, -0.14, ease) + bobY + ashFlick * 0.05,
-      THREE.MathUtils.lerp(-0.56, -0.26, ease)
+      THREE.MathUtils.lerp(0.32, 0.07, ease) + bobX,
+      THREE.MathUtils.lerp(-0.27, -0.16, ease) + bobY + ashFlick * 0.05,
+      THREE.MathUtils.lerp(-0.56, -0.3, ease)
     );
     handPivot.rotation.set(
-      THREE.MathUtils.lerp(0.05, 0.34, ease) + ashFlick,
-      THREE.MathUtils.lerp(-0.18, 0.28, ease),
-      THREE.MathUtils.lerp(0, 0.18, ease) + ashFlick * 0.45
+      THREE.MathUtils.lerp(0.05, 0.16, ease) + ashFlick,
+      THREE.MathUtils.lerp(-0.18, 0.12, ease),
+      THREE.MathUtils.lerp(0, 0.08, ease) + ashFlick * 0.45
     );
+    cigGroup.rotation.x = THREE.MathUtils.lerp(-1.12, -1.52, ease);
+    cigGroup.rotation.z = THREE.MathUtils.lerp(0.24, 0.06, ease);
 
     const flicker = 0.9 + Math.sin(elapsed * 20) * 0.1;
     emberMat.emissiveIntensity = THREE.MathUtils.lerp(
