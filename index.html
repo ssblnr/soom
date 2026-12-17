@@ -86,6 +86,10 @@
           <svg id="icon-sound-off" class="ui-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
         </button>
 
+        <button id="btn-hud-focus" class="icon-btn glass" title="뷰 집중 모드 (UI 숨기기)" aria-label="뷰 집중 모드">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg>
+        </button>
+
         <button id="btn-customize" class="icon-btn glass" title="아바타 & 설정" aria-label="아바타 및 설정">
           <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         </button>
@@ -117,6 +121,11 @@
         <input id="check-ai-companions" type="checkbox" checked />
         <span>벤치 옥상 고양이 함께 보기</span>
       </label>
+    </div>
+
+    <!-- Subtle Mobile Thumb Joystick (visible on touch / narrow screens) -->
+    <div id="mobile-joystick" class="mobile-joystick glass" aria-label="이동 조이스틱">
+      <div id="joystick-knob" class="joystick-knob"></div>
     </div>
 
     <!-- Bottom Controls -->
@@ -247,7 +256,11 @@
     </div>
 
     <div class="drawer-section">
-      <label class="section-label">사운드 볼륨</label>
+      <label class="section-label">사운드 & 휴식</label>
+      <div class="hat-toggle">
+        <button id="btn-drawer-bgm" class="choice-btn">Lo-fi BGM OFF</button>
+        <button id="btn-drawer-timer" class="choice-btn">5분 휴식 시작</button>
+      </div>
       <div class="slider-row">
         <span>바람·비·파도</span>
         <input id="slider-ambient" type="range" min="0" max="1" step="0.05" value="0.65" />

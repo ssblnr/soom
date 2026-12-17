@@ -52,6 +52,15 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.08, 160);
 scene.add(camera);
 
+function updateResponsiveCameraFov() {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  camera.aspect = aspect;
+  // Widen vertical FOV on portrait phones so the rooftop & panoramic vista feel spacious!
+  camera.fov = aspect < 1 ? THREE.MathUtils.clamp(45 / Math.pow(aspect, 0.42), 54, 68) : 45;
+  camera.updateProjectionMatrix();
+}
+updateResponsiveCameraFov();
+
 // --- Core Systems ---
 const world = createRooftopWorld(scene, appState.mood);
 const smokeSystem = createSmokeSystem(scene);
@@ -83,8 +92,67 @@ const playerMove = {
   target: null,
   isWalking: false,
   speed: 2.15,
+  joyX: 0,
+  joyZ: 0,
 };
 const keysDown = new Set();
+
+// --- Mobile Virtual Thumb Joystick ---
+const joystickEl = document.getElementById('mobile-joystick');
+const joystickKnobEl = document.getElementById('joystick-knob');
+const JOY_MAX_RADIUS = 22;
+let joyPointerId = null;
+
+function updateJoystickFromEvent(e) {
+  const rect = joystickEl.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = e.clientX - cx;
+  let dy = e.clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > JOY_MAX_RADIUS) {
+    dx = (dx / dist) * JOY_MAX_RADIUS;
+    dy = (dy / dist) * JOY_MAX_RADIUS;
+  }
+  joystickKnobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+  const normX = dx / JOY_MAX_RADIUS;
+  const normZ = dy / JOY_MAX_RADIUS;
+  if (Math.hypot(normX, normZ) < 0.16) {
+    playerMove.joyX = 0;
+    playerMove.joyZ = 0;
+  } else {
+    playerMove.joyX = normX;
+    playerMove.joyZ = normZ;
+    playerMove.target = null;
+  }
+}
+
+function resetJoystick() {
+  joyPointerId = null;
+  playerMove.joyX = 0;
+  playerMove.joyZ = 0;
+  joystickKnobEl.style.transform = 'translate(0px, 0px)';
+}
+
+joystickEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  unlockAudioOnce();
+  joyPointerId = e.pointerId;
+  joystickEl.setPointerCapture(e.pointerId);
+  updateJoystickFromEvent(e);
+});
+joystickEl.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== joyPointerId) return;
+  e.preventDefault();
+  updateJoystickFromEvent(e);
+});
+joystickEl.addEventListener('pointerup', (e) => {
+  if (e.pointerId === joyPointerId) resetJoystick();
+});
+joystickEl.addEventListener('pointercancel', (e) => {
+  if (e.pointerId === joyPointerId) resetJoystick();
+});
 
 // 1st-person hand rig
 const firstPersonRig = createFirstPersonRig();
@@ -616,9 +684,14 @@ function stopBreakTimer(reset = true) {
   if (reset) timerRemaining = BREAK_SECONDS;
   btnTimer.classList.remove('running');
   timerTextEl.textContent = '5분';
+  const dBtn = document.getElementById('btn-drawer-timer');
+  if (dBtn) {
+    dBtn.classList.remove('active');
+    dBtn.textContent = '5분 휴식 시작';
+  }
 }
 
-btnTimer.addEventListener('click', () => {
+function toggleBreakTimer() {
   unlockAudioOnce();
   if (timerRunning) {
     stopBreakTimer(true);
@@ -629,6 +702,11 @@ btnTimer.addEventListener('click', () => {
   timerRemaining = BREAK_SECONDS;
   btnTimer.classList.add('running');
   timerTextEl.textContent = formatMMSS(timerRemaining);
+  const dBtn = document.getElementById('btn-drawer-timer');
+  if (dBtn) {
+    dBtn.classList.add('active');
+    dBtn.textContent = `휴식 중 (${formatMMSS(timerRemaining)})`;
+  }
   showToast('옥상 5분 휴식을 시작할게요', 2000);
 
   timerInterval = setInterval(() => {
@@ -639,9 +717,15 @@ btnTimer.addEventListener('click', () => {
       showToast('5분 잘 쉬었어요! 숨 한 번 고르고 다시 힘내볼까요?', 4500);
       return;
     }
-    timerTextEl.textContent = formatMMSS(timerRemaining);
+    const fmt = formatMMSS(timerRemaining);
+    timerTextEl.textContent = fmt;
+    const db = document.getElementById('btn-drawer-timer');
+    if (db) db.textContent = `휴식 중 (${fmt})`;
   }, 1000);
-});
+}
+
+btnTimer.addEventListener('click', toggleBreakTimer);
+document.getElementById('btn-drawer-timer').addEventListener('click', toggleBreakTimer);
 
 // --- Multiplayer Room Popover UI ---
 const roomPopover = document.getElementById('room-popover');
@@ -710,6 +794,7 @@ const btnToggleStats = document.getElementById('btn-toggle-stats');
 const btnShowStatsCollapsed = document.getElementById('btn-show-stats-collapsed');
 const btnBgm = document.getElementById('btn-bgm');
 const btnAudio = document.getElementById('btn-audio');
+const btnHudFocus = document.getElementById('btn-hud-focus');
 const iconSoundOn = document.getElementById('icon-sound-on');
 const iconSoundOff = document.getElementById('icon-sound-off');
 const btnCustomize = document.getElementById('btn-customize');
@@ -1137,19 +1222,27 @@ function renderAudioUI() {
   iconSoundOn.classList.toggle('hidden', appState.audio.muted);
   iconSoundOff.classList.toggle('hidden', !appState.audio.muted);
   btnBgm.classList.toggle('active', appState.audio.bgmEnabled);
+  const dBgm = document.getElementById('btn-drawer-bgm');
+  if (dBgm) {
+    dBgm.classList.toggle('active', appState.audio.bgmEnabled);
+    dBgm.textContent = appState.audio.bgmEnabled ? 'Lo-fi BGM ON' : 'Lo-fi BGM OFF';
+  }
   sliderAmbient.value = String(appState.audio.ambientVolume);
   sliderSfx.value = String(appState.audio.sfxVolume);
   sliderBgm.value = String(appState.audio.bgmVolume);
 }
 
-btnBgm.addEventListener('click', () => {
+function toggleBgm() {
   unlockAudioOnce();
   appState.audio.bgmEnabled = !appState.audio.bgmEnabled;
   audio.setBgmEnabled(appState.audio.bgmEnabled);
   saveState();
   renderAudioUI();
   showToast(appState.audio.bgmEnabled ? '잔잔한 Lo-fi BGM을 켰어요' : 'Lo-fi BGM을 껐어요', 1800);
-});
+}
+
+btnBgm.addEventListener('click', toggleBgm);
+document.getElementById('btn-drawer-bgm').addEventListener('click', toggleBgm);
 
 btnAudio.addEventListener('click', () => {
   unlockAudioOnce();
@@ -1157,6 +1250,16 @@ btnAudio.addEventListener('click', () => {
   audio.setMuted(appState.audio.muted);
   saveState();
   renderAudioUI();
+});
+
+btnHudFocus.addEventListener('click', () => {
+  const active = document.body.classList.toggle('hud-focus');
+  if (active) {
+    drawerEl.classList.add('hidden');
+    bubblePopover.classList.add('hidden');
+    roomPopover.classList.add('hidden');
+  }
+  showToast(active ? '뷰 집중 모드 (다시 누르면 버튼 표시)' : '버튼을 다시 표시했어요', 1700);
 });
 
 sliderAmbient.addEventListener('input', () => {
@@ -1277,8 +1380,7 @@ multiplayer.join(getRoomFromUrl());
 
 // --- Resize Handler ---
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  updateResponsiveCameraFov();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
@@ -1301,6 +1403,11 @@ function updatePlayerMovement(dt) {
   if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) vz += 1;
   if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) vx -= 1;
   if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) vx += 1;
+
+  if (vx === 0 && vz === 0 && (playerMove.joyX !== 0 || playerMove.joyZ !== 0)) {
+    vx = playerMove.joyX;
+    vz = playerMove.joyZ;
+  }
 
   const wasWalking = playerMove.isWalking;
 
@@ -1470,12 +1577,13 @@ function animate() {
   const swayX = Math.sin(elapsed * 0.35) * 0.04;
   const swayY = Math.cos(elapsed * 0.28) * 0.02;
 
-  const orbitRadius = 3.72;
-  const camFocusX = camState.followX * 0.72 + 0.16;
+  const isPortrait = window.innerWidth < window.innerHeight;
+  const orbitRadius = isPortrait ? 4.45 : 3.72;
+  const camFocusX = camState.followX * 0.72 + (isPortrait ? 0 : 0.16);
   const camFocusZ = camState.followZ * 0.65 - 0.35;
   thirdPos.set(
     camFocusX + Math.sin(camState.yawOffset) * orbitRadius + swayX,
-    1.94 + camState.pitchOffset * 1.3 + swayY,
+    (isPortrait ? 2.08 : 1.94) + camState.pitchOffset * 1.3 + swayY,
     camFocusZ + Math.cos(camState.yawOffset) * orbitRadius
   );
   thirdLook.set(camFocusX, 1.32 + camState.pitchOffset * 0.5, -4.5);
