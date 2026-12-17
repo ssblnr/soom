@@ -133,21 +133,25 @@ export function createMultiplayerManager({
     if (ev.targetId && ev.targetId !== myId) return;
 
     if (ev.type === 'exhale') {
+      const charge = ev.charge || 0.8;
       p.isPuffing = false;
-      p.avatar.triggerExhaleTilt();
-      p.avatar.getMouthWorldPos(tmpPos);
-      const dir = new THREE.Vector3(0, 0.3, -1).applyAxisAngle(
-        new THREE.Vector3(0, 1, 0),
-        p.avatar.root.rotation.y
+      p.avatar.triggerExhaleTilt(1.1 + charge * 0.75);
+      smokeSystem.startExhaleStream(
+        (out) => p.avatar.getMouthWorldPos(out),
+        (out) =>
+          out
+            .set(0, 0.38, -1)
+            .applyAxisAngle(new THREE.Vector3(0, 1, 0), p.avatar.root.rotation.y),
+        charge
       );
-      smokeSystem.emitExhaleCloud(tmpPos, dir, ev.charge || 0.8);
     } else if (ev.type === 'lighter') {
       p.avatar.triggerLighterFlame();
       p.avatar.getEmberWorldPos(tmpPos);
       smokeSystem.emitAshSparks(tmpPos, 5);
     } else if (ev.type === 'ash') {
+      p.avatar.triggerAshFlick();
       p.avatar.getEmberWorldPos(tmpPos);
-      smokeSystem.emitAshSparks(tmpPos, 5);
+      smokeSystem.emitAshSparks(tmpPos, 6);
     } else if (ev.type === 'bubble' && ev.text) {
       p.avatar.triggerNod();
       onShowBubble(`peer:${peerId}`, String(ev.text), 4500);

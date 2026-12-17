@@ -428,25 +428,33 @@ function releasePuff() {
 
   if (!isCoffee) {
     audio.playExhale(charge);
-    playerAvatar.triggerExhaleTilt();
+    playerAvatar.triggerExhaleTilt(1.15 + charge * 0.8);
     multiplayer.broadcastEvent({ type: 'exhale', charge });
 
-    const origin = new THREE.Vector3();
-    const forward = new THREE.Vector3(0, 0.28, -1).applyAxisAngle(
-      new THREE.Vector3(0, 1, 0),
-      playerAvatar.root.rotation.y
+    smokeSystem.startExhaleStream(
+      (out) => {
+        if (appState.cameraMode === 'first') {
+          const fwd = new THREE.Vector3();
+          camera.getWorldPosition(out);
+          camera.getWorldDirection(fwd);
+          out.addScaledVector(fwd, 0.42);
+          out.y -= 0.14;
+        } else {
+          playerAvatar.getMouthWorldPos(out);
+        }
+      },
+      (out) => {
+        if (appState.cameraMode === 'first') {
+          camera.getWorldDirection(out);
+          out.y += 0.24;
+        } else {
+          out
+            .set(0, 0.4, -1)
+            .applyAxisAngle(new THREE.Vector3(0, 1, 0), playerAvatar.root.rotation.y);
+        }
+      },
+      charge
     );
-
-    if (appState.cameraMode === 'first') {
-      camera.getWorldPosition(origin);
-      camera.getWorldDirection(forward);
-      origin.addScaledVector(forward, 0.55);
-      origin.y -= 0.1;
-    } else {
-      playerAvatar.getMouthWorldPos(origin);
-    }
-
-    smokeSystem.emitExhaleCloud(origin, forward, charge);
 
     appState.stats.totalPuffs += 1;
     appState.stats.currentCigPuffs += 1;
@@ -965,6 +973,8 @@ btnCamera.addEventListener('click', toggleCameraMode);
 btnSecondaryAction.addEventListener('click', () => {
   unlockAudioOnce();
   audio.playAshTap();
+  playerAvatar.triggerAshFlick();
+  firstPersonRig.triggerAshFlick();
   multiplayer.broadcastEvent({ type: 'ash' });
   const pos = new THREE.Vector3();
   if (appState.cameraMode === 'first') {
@@ -972,7 +982,7 @@ btnSecondaryAction.addEventListener('click', () => {
   } else {
     playerAvatar.getEmberWorldPos(pos);
   }
-  smokeSystem.emitAshSparks(pos, 6);
+  smokeSystem.emitAshSparks(pos, 7);
   showToast('재 털기 ✨', 1400);
 });
 

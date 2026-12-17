@@ -292,9 +292,8 @@ export function createBlockyAvatar(config) {
 
   // --- Held Item: Cigarette ---
   const cigGroup = new THREE.Group();
-  cigGroup.position.set(0.05, 0.28, -0.16);
-  cigGroup.rotation.z = -0.58;
-  cigGroup.rotation.y = 0.25;
+  cigGroup.position.set(-0.02, 0.27, -0.17);
+  cigGroup.rotation.set(0.2, 0.15, -0.52);
   forearmPivot.add(cigGroup);
 
   const filterMesh = new THREE.Mesh(
@@ -315,14 +314,14 @@ export function createBlockyAvatar(config) {
     color: '#ff6a2b',
     emissive: new THREE.Color('#ff5514'),
     emissiveIntensity: 1.2,
-    roughness: 0.5,
+    roughness: 0.45,
   });
-  const emberMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.024, 10), emberMat);
+  const emberMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0165, 0.0165, 0.026, 10), emberMat);
   emberMesh.position.y = 0.228;
   cigGroup.add(emberMesh);
 
-  const emberLight = new THREE.PointLight('#ff6a22', 0.25, 1.5, 2);
-  emberLight.position.set(0, 0.24, 0);
+  const emberLight = new THREE.PointLight('#ff6a22', 0.25, 2.4, 1.8);
+  emberLight.position.set(0, 0.25, 0);
   cigGroup.add(emberLight);
 
   // 3D Lighter Flame (flares briefly on ignite!)
@@ -371,7 +370,9 @@ export function createBlockyAvatar(config) {
   let puffProgress = 0;
   let walkBlend = 0;
   let walkPhase = 0;
-  let exhaleTilt = 0;
+  let exhaleTimer = 0;
+  let exhaleDuration = 1.6;
+  let ashFlickTimer = 0;
   let nodTimer = 0;
   let flameTimer = 0;
   let cigRemaining = 1; // 1.0 = full, 0.28 = near filter
@@ -451,8 +452,13 @@ export function createBlockyAvatar(config) {
     accessory: config.accessory || 'none',
   });
 
-  function triggerExhaleTilt() {
-    exhaleTilt = 1.0;
+  function triggerExhaleTilt(duration = 1.6) {
+    exhaleDuration = Math.max(0.9, duration);
+    exhaleTimer = exhaleDuration;
+  }
+
+  function triggerAshFlick() {
+    ashFlickTimer = 0.48;
   }
 
   function triggerNod() {
@@ -460,7 +466,7 @@ export function createBlockyAvatar(config) {
   }
 
   function triggerLighterFlame() {
-    flameTimer = 0.72;
+    flameTimer = 0.92;
   }
 
   function getEmberWorldPos(target = new THREE.Vector3()) {
@@ -480,66 +486,108 @@ export function createBlockyAvatar(config) {
   }
 
   function update(dt, elapsed, isPuffing = false, isWalking = false) {
-    const targetPuff = isPuffing ? 1 : 0;
-    puffProgress = THREE.MathUtils.lerp(puffProgress, targetPuff, Math.min(1, dt * 6.5));
+    const isLighting = flameTimer > 0;
+    const isCig = currentItem === 'cigarette';
+    const targetPuff = isPuffing || isLighting ? 1 : 0;
+    // Slightly slower raise to mouth (natural deliberate gesture), smooth relaxed drop
+    const armRate = targetPuff > puffProgress ? 5.2 : 4.2;
+    puffProgress = THREE.MathUtils.lerp(puffProgress, targetPuff, Math.min(1, dt * armRate));
+    // Smooth cubic ease for organic motion
+    const easePuff = puffProgress * puffProgress * (3 - 2 * puffProgress);
+
     walkBlend = THREE.MathUtils.lerp(walkBlend, isWalking ? 1 : 0, Math.min(1, dt * 10));
     if (walkBlend > 0.01) {
       walkPhase += dt * 11.5;
     }
 
-    exhaleTilt = Math.max(0, exhaleTilt - dt * 0.72);
+    exhaleTimer = Math.max(0, exhaleTimer - dt);
+    ashFlickTimer = Math.max(0, ashFlickTimer - dt);
     nodTimer = Math.max(0, nodTimer - dt);
 
-    // Subtle idle breathing bob + cute bouncy toy hop when walking
+    // Subtle idle breathing + chest rise while inhaling + bouncy toy walk hop
     const breath = Math.sin(elapsed * 1.65 + idleOffset) * 0.012;
+    const inhaleLift = isPuffing ? easePuff * 0.022 : 0;
     const walkHop = Math.abs(Math.sin(walkPhase)) * 0.065 * walkBlend;
-    bodyGroup.position.y = breath * (1 - walkBlend) + walkHop;
+    bodyGroup.position.y = breath * (1 - walkBlend) + inhaleLift + walkHop;
     bodyGroup.rotation.z = Math.sin(walkPhase) * 0.055 * walkBlend;
+    // Slight subtle lean-in when inhaling or lighting up
+    const targetLeanX = isLighting ? -0.07 : isPuffing ? -0.04 * easePuff : 0;
+    bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, targetLeanX, Math.min(1, dt * 6));
 
     // Alternating leg swing when walking
     const legSwing = Math.sin(walkPhase) * 0.58 * walkBlend;
     legPivots[0].rotation.x = legSwing;
     legPivots[1].rotation.x = -legSwing;
 
-    // Left arm swings gently when walking, rests toward railing when still
-    leftArmPivot.rotation.x = THREE.MathUtils.lerp(0, -0.55 - legSwing * 0.65, walkBlend);
+    // Left arm: shields the lighter flame from wind when lighting, swings when walking, rests on railing otherwise
+    const lightBlend = isLighting ? Math.sin((flameTimer / 0.92) * Math.PI) : 0;
+    const leftBaseX = THREE.MathUtils.lerp(0, -0.55 - legSwing * 0.65, walkBlend);
+    leftArmPivot.rotation.x = THREE.MathUtils.lerp(leftBaseX, 0.78, lightBlend);
+    leftArmPivot.rotation.z = THREE.MathUtils.lerp(0, -0.45, lightBlend);
 
-    // Gentle head look, polite nod & exhale tilt upward toward the sky
+    // Head: dips subtly to meet cigarette when drawing/lighting, tilts calmly skyward while exhaling
     const gentleLook = Math.sin(elapsed * 0.42 + idleOffset) * 0.1 * (1 - walkBlend);
-    const exhalePitch = Math.sin(exhaleTilt * Math.PI) * 0.19;
+    const exhaleProgress = exhaleTimer > 0 ? 1 - exhaleTimer / exhaleDuration : 0;
+    // Smooth arch: lifts up smoothly and holds slightly while blowing smoke skyward
+    const exhalePitch =
+      exhaleTimer > 0 ? Math.sin(Math.pow(exhaleProgress, 0.72) * Math.PI) * 0.26 : 0;
     const nodPitch = nodTimer > 0 ? -Math.sin((nodTimer / 0.65) * Math.PI) * 0.28 : 0;
-    headPivot.rotation.y = THREE.MathUtils.lerp(gentleLook, 0.05, puffProgress);
-    headPivot.rotation.x = exhalePitch + nodPitch - puffProgress * 0.05;
+    const drawDip = isLighting ? -0.14 * lightBlend : -0.08 * easePuff;
+
+    headPivot.rotation.y = THREE.MathUtils.lerp(gentleLook, -0.06, easePuff);
+    headPivot.rotation.x = exhalePitch + nodPitch + drawDip;
+
+    // Right arm & forearm: realistic bring-to-mouth fold + double wrist-flick on ash tap!
+    const ashFlick =
+      ashFlickTimer > 0 ? Math.sin((ashFlickTimer / 0.48) * Math.PI * 4) * 0.28 : 0;
+
+    if (isCig) {
+      // Bring hand inward and right up to mouth level
+      rightArmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.56, easePuff);
+      rightArmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.34, easePuff);
+      rightArmPivot.rotation.y = THREE.MathUtils.lerp(0, 0.36, easePuff);
+
+      forearmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.42, easePuff) + ashFlick;
+      forearmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.56, easePuff) + ashFlick * 0.5;
+      // Rotate cigarette horizontally toward mouth when drawing, relaxed angle when resting
+      cigGroup.rotation.x = THREE.MathUtils.lerp(0.2, 0.78, easePuff);
+      cigGroup.rotation.z = THREE.MathUtils.lerp(-0.52, -0.18, easePuff);
+    } else {
+      // Coffee mug gentle sip motion
+      rightArmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.48, easePuff);
+      rightArmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.3, easePuff);
+      rightArmPivot.rotation.y = THREE.MathUtils.lerp(0, 0.28, easePuff);
+      forearmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.35, easePuff);
+      forearmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.42, easePuff);
+    }
 
     // Lighter flame dance animation
     if (flameTimer > 0) {
       flameTimer = Math.max(0, flameTimer - dt);
-      const life = Math.sin((flameTimer / 0.72) * Math.PI);
+      const life = Math.sin((flameTimer / 0.92) * Math.PI);
       const dance = 0.85 + Math.sin(elapsed * 42) * 0.18;
       flameGroup.visible = true;
       flameGroup.position.y = emberMesh.position.y + 0.025;
       flameGroup.scale.set(life * dance, life * (0.9 + Math.cos(elapsed * 36) * 0.22), life * dance);
-      flameLight.intensity = 2.6 * life * dance;
+      flameLight.intensity = 3.1 * life * dance;
     } else {
       flameGroup.visible = false;
       flameLight.intensity = 0;
     }
 
-    // Raise right arm smoothly when puffing or sipping
-    rightArmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.34, puffProgress);
-    rightArmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.24, puffProgress);
-    forearmPivot.rotation.x = THREE.MathUtils.lerp(0, 0.26, puffProgress);
-    forearmPivot.rotation.z = THREE.MathUtils.lerp(0, 0.38, puffProgress);
-
-    // Ember glow intensifies warmly while inhaling
-    const flicker = 0.9 + Math.sin(elapsed * 18 + idleOffset) * 0.1;
-    const targetEmissive = isPuffing ? 4.4 * flicker : 1.05 * flicker;
+    // Ember glow: intensifies to a hot orange-white glow while inhaling, softly illuminates face
+    const flicker = 0.9 + Math.sin(elapsed * 20 + idleOffset) * 0.1;
+    const drawIntensity = isPuffing ? 5.6 * flicker : isLighting ? 3.5 * flicker : 1.05 * flicker;
     emberMat.emissiveIntensity = THREE.MathUtils.lerp(
       emberMat.emissiveIntensity,
-      targetEmissive,
+      drawIntensity,
       Math.min(1, dt * 8)
     );
-    emberLight.intensity = isPuffing ? 1.05 * flicker : 0.2;
+    emberMat.emissive.lerp(
+      isPuffing ? new THREE.Color('#ff7b29') : new THREE.Color('#ff4a12'),
+      Math.min(1, dt * 6)
+    );
+    emberLight.intensity = isPuffing ? 1.55 * flicker : 0.22;
   }
 
   return {
@@ -547,6 +595,7 @@ export function createBlockyAvatar(config) {
     setAppearance,
     setCigRemaining,
     triggerExhaleTilt,
+    triggerAshFlick,
     triggerNod,
     triggerLighterFlame,
     getEmberWorldPos,
@@ -659,9 +708,14 @@ export function createFirstPersonRig() {
 
   let puffProgress = 0;
   let fpFlameTimer = 0;
+  let fpAshFlickTimer = 0;
 
   function triggerLighterFlame() {
-    fpFlameTimer = 0.72;
+    fpFlameTimer = 0.92;
+  }
+
+  function triggerAshFlick() {
+    fpAshFlickTimer = 0.48;
   }
 
   function setAppearance(opts) {
@@ -694,37 +748,51 @@ export function createFirstPersonRig() {
   }
 
   function update(dt, elapsed, isPuffing) {
-    puffProgress = THREE.MathUtils.lerp(puffProgress, isPuffing ? 1 : 0, Math.min(1, dt * 6));
+    const isLighting = fpFlameTimer > 0;
+    const target = isPuffing || isLighting ? 1 : 0;
+    const rate = target > puffProgress ? 4.8 : 3.8;
+    puffProgress = THREE.MathUtils.lerp(puffProgress, target, Math.min(1, dt * rate));
+    const ease = puffProgress * puffProgress * (3 - 2 * puffProgress);
+
+    fpAshFlickTimer = Math.max(0, fpAshFlickTimer - dt);
+    const ashFlick =
+      fpAshFlickTimer > 0 ? Math.sin((fpAshFlickTimer / 0.48) * Math.PI * 4) * 0.22 : 0;
+
     const bobX = Math.sin(elapsed * 1.3) * 0.008;
     const bobY = Math.cos(elapsed * 1.8) * 0.008;
 
+    // Realistic 1st-person draw closer to lower-center mouth + relaxed drop
     handPivot.position.set(
-      THREE.MathUtils.lerp(0.32, 0.12, puffProgress) + bobX,
-      THREE.MathUtils.lerp(-0.27, -0.17, puffProgress) + bobY,
-      THREE.MathUtils.lerp(-0.56, -0.34, puffProgress)
+      THREE.MathUtils.lerp(0.32, 0.06, ease) + bobX,
+      THREE.MathUtils.lerp(-0.27, -0.14, ease) + bobY + ashFlick * 0.05,
+      THREE.MathUtils.lerp(-0.56, -0.26, ease)
     );
     handPivot.rotation.set(
-      THREE.MathUtils.lerp(0.05, 0.25, puffProgress),
-      THREE.MathUtils.lerp(-0.18, 0.18, puffProgress),
-      THREE.MathUtils.lerp(0, 0.12, puffProgress)
+      THREE.MathUtils.lerp(0.05, 0.34, ease) + ashFlick,
+      THREE.MathUtils.lerp(-0.18, 0.28, ease),
+      THREE.MathUtils.lerp(0, 0.18, ease) + ashFlick * 0.45
     );
 
-    const flicker = 0.9 + Math.sin(elapsed * 18) * 0.1;
+    const flicker = 0.9 + Math.sin(elapsed * 20) * 0.1;
     emberMat.emissiveIntensity = THREE.MathUtils.lerp(
       emberMat.emissiveIntensity,
-      isPuffing ? 4.5 * flicker : 1.15 * flicker,
+      isPuffing ? 5.8 * flicker : isLighting ? 3.5 * flicker : 1.15 * flicker,
       Math.min(1, dt * 8)
     );
-    emberLight.intensity = isPuffing ? 1.15 * flicker : 0.28;
+    emberMat.emissive.lerp(
+      isPuffing ? new THREE.Color('#ff7b29') : new THREE.Color('#ff4a12'),
+      Math.min(1, dt * 6)
+    );
+    emberLight.intensity = isPuffing ? 1.6 * flicker : 0.28;
 
     if (fpFlameTimer > 0) {
       fpFlameTimer = Math.max(0, fpFlameTimer - dt);
-      const life = Math.sin((fpFlameTimer / 0.72) * Math.PI);
+      const life = Math.sin((fpFlameTimer / 0.92) * Math.PI);
       const dance = 0.85 + Math.sin(elapsed * 44) * 0.18;
       fpFlameGroup.visible = true;
       fpFlameGroup.position.y = emberMesh.position.y + 0.022;
       fpFlameGroup.scale.set(life * dance, life * (0.92 + Math.cos(elapsed * 38) * 0.2), life * dance);
-      fpFlameLight.intensity = 2.4 * life * dance;
+      fpFlameLight.intensity = 2.9 * life * dance;
     } else {
       fpFlameGroup.visible = false;
       fpFlameLight.intensity = 0;
@@ -736,6 +804,7 @@ export function createFirstPersonRig() {
     setAppearance,
     setCigRemaining,
     triggerLighterFlame,
+    triggerAshFlick,
     getEmberWorldPos,
     getMugTopWorldPos,
     update,
