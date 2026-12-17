@@ -267,6 +267,69 @@ body {
   color: var(--accent-mint);
 }
 
+/* Quiet translucency until hovered so the 3D rooftop vista dominates */
+.quiet-ui {
+  opacity: 0.72;
+  transition: opacity 0.22s ease, transform 0.16s ease, background 0.2s ease;
+}
+
+.quiet-ui:hover,
+.quiet-ui:focus-within {
+  opacity: 1;
+}
+
+.clickable-pill {
+  color: var(--text-main);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.clickable-pill:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.caret {
+  font-size: 10px;
+  opacity: 0.65;
+  margin-left: -2px;
+}
+
+.mood-popover {
+  position: fixed;
+  top: 64px;
+  left: 22px;
+  pointer-events: auto;
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+  gap: 2px;
+  background: var(--glass-bg-strong);
+  z-index: 31;
+}
+
+.corner-utilities {
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+  z-index: 15;
+}
+
+.mini-cam-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.drawer-tip {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
 .glass {
   background: var(--glass-bg);
   backdrop-filter: blur(14px);
@@ -924,8 +987,8 @@ body {
 
 .puff-btn {
   position: relative;
-  width: 92px;
-  height: 92px;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
   cursor: pointer;
   display: flex;
@@ -933,10 +996,12 @@ body {
   justify-content: center;
   color: var(--text-main);
   touch-action: none;
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, box-shadow 0.25s ease;
+  opacity: 0.86;
+  transition: opacity 0.2s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, box-shadow 0.25s ease;
 }
 
 .puff-btn:hover {
+  opacity: 1;
   transform: scale(1.04);
 }
 
@@ -1479,13 +1544,12 @@ body {
   transition: transform 0.08s ease-out;
 }
 
-/* View Focus Mode: collapses extra chrome so the scenic view fills the screen */
+/* View Focus Mode: collapses almost everything so the scenic view fills 95% of the screen */
 body.hud-focus .presence-pill,
 body.hud-focus .timer-pill,
-body.hud-focus .stats-pill,
-body.hud-focus #btn-show-stats-collapsed,
 body.hud-focus #btn-bgm,
-body.hud-focus .quick-row,
+body.hud-focus #btn-audio,
+body.hud-focus .corner-utilities,
 body.hud-focus .skill-hotbar,
 body.hud-focus .side-action-btn,
 body.hud-focus .breath-hint,
@@ -1496,13 +1560,8 @@ body.hud-focus .mobile-joystick {
 }
 
 body.hud-focus .puff-btn {
-  opacity: 0.55;
-  transform: scale(0.86);
-}
-
-body.hud-focus #btn-hud-focus {
-  background: rgba(142, 224, 181, 0.28);
-  border-color: rgba(142, 224, 181, 0.6);
+  opacity: 0.48;
+  transform: scale(0.84);
 }
 
 .hidden {
@@ -1536,15 +1595,18 @@ body.hud-focus #btn-hud-focus {
     gap: 5px;
   }
 
-  .brand-divider,
-  .brand-sub,
-  .invite-tag,
-  .timer-pill,
-  .stats-pill,
-  #btn-show-stats-collapsed,
-  #btn-bgm,
-  .breath-hint,
-  .hotbar-key {
+  .mood-popover {
+    top: 52px;
+    left: 10px;
+  }
+
+  .corner-utilities {
+    right: 12px;
+    bottom: 84px;
+  }
+
+  .hotbar-key,
+  .breath-hint {
     display: none !important;
   }
 

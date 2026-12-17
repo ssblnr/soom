@@ -253,13 +253,13 @@ function updatePresenceUI(peerCount, status) {
   }
 
   if (status === 'connecting') {
-    presenceTextEl.textContent = '연결 중...';
+    presenceTextEl.textContent = '연결 중';
   } else if (status === 'offline') {
     presenceTextEl.textContent = '오프라인';
   } else if (peerCount > 0) {
-    presenceTextEl.textContent = `${realTotal}명 동행 중`;
+    presenceTextEl.textContent = `${realTotal}명`;
   } else {
-    presenceTextEl.textContent = '실시간 1명';
+    presenceTextEl.textContent = '1명';
   }
 
   const roomId = multiplayer.getRoomId();
@@ -665,7 +665,7 @@ function finishExhale() {
   breath.exhaleTime = 0;
   btnPuff.classList.remove('inhaling', 'exhaling');
   puffLabelEl.textContent = item === 'coffee' ? '한 모금' : item === 'lollipop' ? '한 입' : '꾹 누르기';
-  breathHintEl.textContent = 'WASD·바닥 클릭 이동 · Space 한 모금 · 1~6 스킬';
+  breathHintEl.textContent = '';
   setRingRatio(0);
 }
 
@@ -715,6 +715,7 @@ window.addEventListener('keydown', (e) => {
     guestbookBackdrop.classList.add('hidden');
     drawerEl.classList.add('hidden');
     bubblePopover.classList.add('hidden');
+    moodPopover.classList.add('hidden');
     closeTossPanel();
     roomPopover.classList.add('hidden');
   }
@@ -752,7 +753,8 @@ function stopBreakTimer(reset = true) {
   timerInterval = null;
   if (reset) timerRemaining = BREAK_SECONDS;
   btnTimer.classList.remove('running');
-  timerTextEl.textContent = '5분';
+  btnTimer.classList.add('hidden');
+  timerTextEl.textContent = '05:00';
   const dBtn = document.getElementById('btn-drawer-timer');
   if (dBtn) {
     dBtn.classList.remove('active');
@@ -769,6 +771,7 @@ function toggleBreakTimer() {
   }
   timerRunning = true;
   timerRemaining = BREAK_SECONDS;
+  btnTimer.classList.remove('hidden');
   btnTimer.classList.add('running');
   timerTextEl.textContent = formatMMSS(timerRemaining);
   const dBtn = document.getElementById('btn-drawer-timer');
@@ -854,13 +857,10 @@ btnJoinPublic.addEventListener('click', () => {
 });
 
 // --- UI Bindings ---
+const btnMoodMenu = document.getElementById('btn-mood-menu');
+const moodPopover = document.getElementById('mood-popover');
 const moodLabelEl = document.getElementById('mood-label');
-const statsPillEl = document.getElementById('stats-pill');
-const statsTextEl = document.getElementById('stats-text');
-const btnOpenDashboard = document.getElementById('btn-open-dashboard');
 const btnOpenDashboardDrawer = document.getElementById('btn-open-dashboard-drawer');
-const btnToggleStats = document.getElementById('btn-toggle-stats');
-const btnShowStatsCollapsed = document.getElementById('btn-show-stats-collapsed');
 const btnBgm = document.getElementById('btn-bgm');
 const btnAudio = document.getElementById('btn-audio');
 const btnHudFocus = document.getElementById('btn-hud-focus');
@@ -961,18 +961,15 @@ function buildSkillHotbar() {
 function renderStatsUI() {
   const count = appState.stats.resistedCigarettes;
   const saved = count * PRICE_PER_CIG;
-  statsTextEl.textContent = `참음 ${count} · ₩${saved.toLocaleString()}`;
   drawerResistedEl.textContent = `${count}개비`;
   drawerSavedEl.textContent = `₩${saved.toLocaleString()}`;
-
-  if (appState.stats.showStats) {
-    statsPillEl.classList.remove('hidden');
-    btnShowStatsCollapsed.classList.add('hidden');
-  } else {
-    statsPillEl.classList.add('hidden');
-    btnShowStatsCollapsed.classList.remove('hidden');
-  }
 }
+
+btnMoodMenu.addEventListener('click', () => {
+  unlockAudioOnce();
+  roomPopover.classList.add('hidden');
+  moodPopover.classList.toggle('hidden');
+});
 
 function renderUnlockStates() {
   const moodLabels = {
@@ -1087,7 +1084,6 @@ function openQuitDashboard() {
   quitModalBackdrop.classList.remove('hidden');
 }
 
-btnOpenDashboard.addEventListener('click', openQuitDashboard);
 btnOpenDashboardDrawer.addEventListener('click', openQuitDashboard);
 btnCloseModal.addEventListener('click', () => quitModalBackdrop.classList.add('hidden'));
 quitModalBackdrop.addEventListener('click', (e) => {
@@ -1159,7 +1155,7 @@ function renderMoodUI() {
 }
 
 function renderCameraUI() {
-  cameraLabelEl.textContent = appState.cameraMode === 'first' ? '1인칭' : '3인칭';
+  cameraLabelEl.textContent = appState.cameraMode === 'first' ? '1P' : '3P';
 }
 
 function toggleCameraMode() {
@@ -1190,6 +1186,7 @@ document.querySelectorAll('[data-mood]').forEach((btn) => {
     audio.setMood(appState.mood);
     saveState();
     renderMoodUI();
+    moodPopover.classList.add('hidden');
   });
 });
 
@@ -1340,6 +1337,7 @@ function updateTossUI() {
 
 function openTossPanel() {
   unlockAudioOnce();
+  drawerEl.classList.add('hidden');
   bubblePopover.classList.add('hidden');
   tossState.open = true;
   tossPanelEl.classList.remove('hidden');
@@ -1472,16 +1470,6 @@ guestbookForm.addEventListener('submit', (e) => {
   showToast('옥상 게시판에 메모를 붙였어요 📝', 2000);
 });
 
-btnToggleStats.addEventListener('click', () => {
-  appState.stats.showStats = false;
-  saveState();
-  renderStatsUI();
-});
-btnShowStatsCollapsed.addEventListener('click', () => {
-  appState.stats.showStats = true;
-  saveState();
-  renderStatsUI();
-});
 btnResetStats.addEventListener('click', () => {
   resetStats();
   world.setMood(appState.mood);
@@ -1572,12 +1560,16 @@ btnAudio.addEventListener('click', () => {
 
 btnHudFocus.addEventListener('click', () => {
   const active = document.body.classList.toggle('hud-focus');
+  btnHudFocus.classList.toggle('active', active);
+  btnHudFocus.textContent = active ? '뷰 집중 ON' : '뷰 집중 모드';
   if (active) {
     drawerEl.classList.add('hidden');
     bubblePopover.classList.add('hidden');
+    moodPopover.classList.add('hidden');
     roomPopover.classList.add('hidden');
+    closeTossPanel();
   }
-  showToast(active ? '뷰 집중 모드 (다시 누르면 버튼 표시)' : '버튼을 다시 표시했어요', 1700);
+  showToast(active ? '뷰 집중 모드 (메뉴에서 해제 가능)' : 'UI를 다시 표시했어요', 1700);
 });
 
 sliderAmbient.addEventListener('input', () => {
